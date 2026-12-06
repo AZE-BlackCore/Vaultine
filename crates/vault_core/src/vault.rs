@@ -1,0 +1,485 @@
+//! `.vault` 单文件格式：明文头 + 整体 AEAD 密文载荷。
+//!
+//! 文件布局：
+//! ```text
+//! magic     4B   "VLTN"
+//! version   1B   0x01
+//! hdr_len   4B   LE，头部 JSON 字节数（同时也是 AAD 长度）
+//! header    nB   JSON：KDF 参数、salt、revision、device_id…
+//! cipher    rest nonce(12) || ciphertext || tag(16)
+//! ```
+//! 头部整体作为 AAD：任何字段被改（换 KDF 参数、换 salt、改 revision）都会导致解密失败。
+
+use crate::model::{health_report, now_secs, Entry, EntryPreview, HealthReport, Payload};
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use vault_crypto::{decrypt, derive_key, encrypt, random_bytes, CryptoError, KdfParams, SALT_LEN};
+use crate::secret::LockedKey;
+use zeroize::Zeroizing;
+
+pub const MAGIC: [u8; 4] = *b"VLTN";
+pub const FORMAT_VERSION: u8 = 1;
+const HEADER_PREFIX: usize = 9; // 4 magic + 1 version + 4 len
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Header {
+    pub format: String,
+    pub version: u8,
+    pub kdf: KdfParams,
+    pub salt: String,
+    pub cipher: String,
+    pub device_id: String,
+    pub revision: u64,
+    pub created_at: u64,
+    pub updated_at: u64,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct VaultMeta {
+    pub path: String,
+    pub version: u8,
+    pub revision: u64,
+    pub kdf: KdfParams,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub unlocked: bool,
+    pub entry_count: u32,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum VaultError {
+    #[error("保险库文件不存在：{0}")]
+    NotFound(String),
+    #[error("保险库文件已存在：{0}")]
+    AlreadyExists(String),
+    #[error("文件格式非法：{0}")]
+    BadFormat(String),
+    #[error("保险库处于锁定状态")]
+    Locked,
+    #[error("找不到条目：{0}")]
+    EntryNotFound(String),
+    #[error("主密码错误或文件已损坏")]
+    WrongPassword,
+    #[error(transparent)]
+    Crypto(#[from] CryptoError),
+    #[error("IO 错误：{0}")]
+    Io(#[from] io::Error),
+    #[error("数据解析失败：{0}")]
+    Json(#[from] serde_json::Error),
+}
+
+pub type Result<T> = std::result::Result<T, VaultError>;
+
+/// 一个已加载到内存的保险库。
+///
+/// 未解锁时 `key` 与 `payload` 均为 `None`，此时只能读头部元信息。
+pub struct Vault {
+    path: PathBuf,
+    header: Header,
+    header_bytes: Vec<u8>,
+    key: Option<LockedKey>,
+    payload: Option<Payload>,
+}
+
+impl Vault {
+    pub fn exists(path: impl AsRef<Path>) -> bool {
+        path.as_ref().is_file()
+    }
+
+    /// 新建保险库（文件已存在则报错，绝不覆盖）。
+    pub fn create(path: impl AsRef<Path>, password: &str) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        if path.exists() {
+            return Err(VaultError::AlreadyExists(path.display().to_string()));
+        }
+        if let Some(dir) = path.parent() {
+            if !dir.as_os_str().is_empty() {
+                fs::create_dir_all(dir)?;
+            }
+        }
+
+        let params = KdfParams::desktop();
+        let salt: [u8; SALT_LEN] = random_bytes()?;
+        let key = derive_key(password, &salt, &params)?;
+        let now = now_secs();
+        let header = Header {
+            format: "vaultine.vault".into(),
+            version: FORMAT_VERSION,
+            kdf: params,
+            salt: B64.encode(salt),
+            cipher: "chacha20poly1305".into(),
+            device_id: uuid::Uuid::new_v4().to_string(),
+            revision: 1,
+            created_at: now,
+            updated_at: now,
+            note: String::new(),
+        };
+        let mut vault = Self {
+            path,
+            header,
+            header_bytes: Vec::new(),
+            key: Some(LockedKey::new(*key)),
+            payload: Some(Payload::default()),
+        };
+        vault.write_to_disk()?;
+        Ok(vault)
+    }
+
+    /// 打开并校验头部，返回锁定状态的保险库（不做 Argon2 派生，秒开）。
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        if !path.is_file() {
+            return Err(VaultError::NotFound(path.display().to_string()));
+        }
+        let raw = fs::read(&path)?;
+        let (header, header_bytes, _cipher) = parse_file(&raw)?;
+        Ok(Self { path, header, header_bytes, key: None, payload: None })
+    }
+
+    /// 用主密码解锁：Argon2id 派生 + AEAD 解密 + JSON 解析。
+    pub fn unlock(&mut self, password: &str) -> Result<()> {
+        let raw = fs::read(&self.path)?;
+        let (header, header_bytes, cipher) = parse_file(&raw)?;
+        self.header = header;
+        self.header_bytes = header_bytes.clone();
+
+        let salt = B64.decode(&self.header.salt).map_err(|_| VaultError::BadFormat("salt 不是合法 Base64".into()))?;
+        let salt: [u8; SALT_LEN] = salt
+            .try_into()
+            .map_err(|_| VaultError::BadFormat("salt 长度非法".into()))?;
+        let key = derive_key(password, &salt, &self.header.kdf).map_err(|_| VaultError::WrongPassword)?;
+        let plain = decrypt(&key, &header_bytes, &cipher).map_err(|_| VaultError::WrongPassword)?;
+        let payload: Payload = serde_json::from_slice(&plain)?;
+
+        self.key = Some(LockedKey::new(*key));
+        self.payload = Some(payload);
+        Ok(())
+    }
+
+    /// 锁定：密钥与明文载荷立即擦除（`Zeroizing` 在 drop 时清零）。
+    pub fn lock(&mut self) {
+        self.key = None;
+        self.payload = None;
+    }
+
+    pub fn is_unlocked(&self) -> bool {
+        self.payload.is_some()
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn meta(&self) -> VaultMeta {
+        VaultMeta {
+            path: self.path.display().to_string(),
+            version: self.header.version,
+            revision: self.header.revision,
+            kdf: self.header.kdf,
+            created_at: self.header.created_at,
+            updated_at: self.header.updated_at,
+            unlocked: self.is_unlocked(),
+            entry_count: self.payload.as_ref().map(|p| p.entries.len() as u32).unwrap_or(0),
+        }
+    }
+
+    pub fn payload(&self) -> Result<&Payload> {
+        self.payload.as_ref().ok_or(VaultError::Locked)
+    }
+
+    pub fn entries(&self) -> Result<&[Entry]> {
+        Ok(&self.payload()?.entries)
+    }
+
+    pub fn previews(&self) -> Result<Vec<EntryPreview>> {
+        Ok(self.payload()?.entries.iter().map(Entry::preview).collect())
+    }
+
+    pub fn get(&self, id: &str) -> Result<&Entry> {
+        self.payload()?
+            .entries
+            .iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| VaultError::EntryNotFound(id.to_string()))
+    }
+
+    /// 新增或更新条目，返回条目 id。
+    pub fn upsert(&mut self, mut entry: Entry) -> Result<String> {
+        let now = now_secs();
+        let payload = self.payload.as_mut().ok_or(VaultError::Locked)?;
+        if entry.id.trim().is_empty() {
+            entry.id = uuid::Uuid::new_v4().to_string();
+            entry.created_at = now;
+            entry.updated_at = now;
+            entry.revision = 1;
+            payload.entries.push(entry.clone());
+        } else {
+            match payload.entries.iter_mut().find(|e| e.id == entry.id) {
+                Some(existing) => {
+                    entry.created_at = existing.created_at;
+                    entry.updated_at = now;
+                    entry.revision = existing.revision + 1;
+                    *existing = entry.clone();
+                }
+                None => {
+                    entry.created_at = now;
+                    entry.updated_at = now;
+                    entry.revision = 1;
+                    payload.entries.push(entry.clone());
+                }
+            }
+        }
+        let title = entry.title.clone();
+        self.save_with_summary(format!("更新条目「{title}」"))?;
+        Ok(entry.id.clone())
+    }
+
+    pub fn remove(&mut self, id: &str) -> Result<()> {
+        let payload = self.payload.as_mut().ok_or(VaultError::Locked)?;
+        let before = payload.entries.len();
+        payload.entries.retain(|e| e.id != id);
+        if payload.entries.len() == before {
+            return Err(VaultError::EntryNotFound(id.to_string()));
+        }
+        self.save_with_summary("删除条目".to_string())
+    }
+
+    pub fn toggle_favorite(&mut self, id: &str) -> Result<bool> {
+        let payload = self.payload.as_mut().ok_or(VaultError::Locked)?;
+        let entry = payload
+            .entries
+            .iter_mut()
+            .find(|e| e.id == id)
+            .ok_or_else(|| VaultError::EntryNotFound(id.to_string()))?;
+        entry.favorite = !entry.favorite;
+        let fav = entry.favorite;
+        self.save_with_summary(if fav { "收藏条目" } else { "取消收藏" }.to_string())?;
+        Ok(fav)
+    }
+
+    pub fn health(&self) -> Result<HealthReport> {
+        Ok(health_report(self.entries()?))
+    }
+
+    pub fn totp(&self, id: &str) -> Result<Option<(String, u64)>> {
+        let entry = self.get(id)?;
+        match entry.totp_secret.as_deref() {
+            Some(secret) if !secret.is_empty() => Ok(crate::totp::totp_now(secret)),
+            _ => Ok(None),
+        }
+    }
+
+    pub fn change_password(&mut self, old_password: &str, new_password: &str) -> Result<()> {
+        if !self.is_unlocked() {
+            self.unlock(old_password)?;
+        }
+        // 先把新密钥派生出来再改 salt：派生失败时（参数异常等）不能留下
+        // 「header.salt 已换、key 还是旧的」的中间态，否则下一次保存会把文件写成谁都打不开。
+        let salt: [u8; SALT_LEN] = random_bytes()?;
+        let new_key = derive_key(new_password, &salt, &self.header.kdf)?;
+        self.header.salt = B64.encode(salt);
+        self.key = Some(LockedKey::new(*new_key));
+        self.save_with_summary("更换主密码".to_string())
+    }
+
+    /// 保存：刷新 revision / updated_at，加一条本地快照，再整体重新加密落盘。
+    pub fn save(&mut self) -> Result<()> {
+        self.save_with_summary("手动保存".to_string())
+    }
+
+    fn save_with_summary(&mut self, summary: String) -> Result<()> {
+        if self.payload.is_none() {
+            return Err(VaultError::Locked);
+        }
+        self.header.revision += 1;
+        self.header.updated_at = now_secs();
+        {
+            let revision = self.header.revision;
+            if let Some(p) = self.payload.as_mut() {
+                p.push_snapshot(summary, revision);
+            }
+        }
+        self.write_to_disk()
+    }
+
+    fn write_to_disk(&mut self) -> Result<()> {
+        let key = self.key.as_ref().ok_or(VaultError::Locked)?;
+        let payload = self.payload.as_ref().ok_or(VaultError::Locked)?;
+
+        let header_bytes = serde_json::to_vec(&self.header)?;
+        let plain = Zeroizing::new(serde_json::to_vec(payload)?);
+        let cipher = encrypt(key.as_bytes(), &header_bytes, &plain)?;
+
+        let mut out = Vec::with_capacity(HEADER_PREFIX + header_bytes.len() + cipher.len());
+        out.extend_from_slice(&MAGIC);
+        out.push(FORMAT_VERSION);
+        out.extend_from_slice(&(header_bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(&header_bytes);
+        out.extend_from_slice(&cipher);
+
+        let tmp = self.path.with_extension("vault.tmp");
+        {
+            use std::io::Write;
+            let mut f = fs::File::create(&tmp)?;
+            f.write_all(&out)?;
+            // 先落盘再改名：改名是原子替换，但 rename 之前的数据还在页缓存里，
+            // 掉电可能得到「新文件名为准、内容却是旧的/空的」，所以必须 sync_all。
+            f.sync_all()?;
+        }
+        // Windows 上 std::fs::rename 走 MoveFileEx + REPLACE_EXISTING，可原子覆盖同目录目标；
+        // 之前用 fs::copy 覆盖，中途崩溃会留下截断的保险库（数据不可恢复）。
+        fs::rename(&tmp, &self.path)?;
+        self.header_bytes = header_bytes;
+        Ok(())
+    }
+}
+
+fn parse_file(raw: &[u8]) -> Result<(Header, Vec<u8>, Vec<u8>)> {
+    if raw.len() < HEADER_PREFIX + 12 + 16 {
+        return Err(VaultError::BadFormat("文件过短".into()));
+    }
+    if raw[0..4] != MAGIC {
+        return Err(VaultError::BadFormat("magic 不匹配，不是 Vaultine 保险库".into()));
+    }
+    if raw[4] != FORMAT_VERSION {
+        return Err(VaultError::BadFormat(format!("不支持的格式版本：{}", raw[4])));
+    }
+    let hdr_len = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]) as usize;
+    if hdr_len == 0 || raw.len() < HEADER_PREFIX + hdr_len {
+        return Err(VaultError::BadFormat("头部长度非法".into()));
+    }
+    let header_bytes = raw[HEADER_PREFIX..HEADER_PREFIX + hdr_len].to_vec();
+    let header: Header = serde_json::from_slice(&header_bytes)
+        .map_err(|e| VaultError::BadFormat(format!("头部 JSON 解析失败：{e}")))?;
+    if header.format != "vaultine.vault" {
+        return Err(VaultError::BadFormat("format 字段不匹配".into()));
+    }
+    let cipher = raw[HEADER_PREFIX + hdr_len..].to_vec();
+    Ok((header, header_bytes, cipher))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tmp_path(name: &str) -> PathBuf {
+        let mut p = std::env::temp_dir();
+        p.push(format!("vaultine-test-{}-{}.vault", name, uuid::Uuid::new_v4()));
+        p
+    }
+
+    #[test]
+    fn create_open_unlock_roundtrip() {
+        let path = tmp_path("roundtrip");
+        {
+            let mut v = Vault::create(&path, "master-pass-1").unwrap();
+            let mut e = Entry::new("GitHub", "dev@example.com", "gH7$kq2!Pz9#Lw4xVb");
+            e.tags = vec!["开发".into()];
+            v.upsert(e).unwrap();
+        }
+        let meta = Vault::open(&path).unwrap().meta();
+        assert_eq!(meta.entry_count, 0); // 锁定时读不到条目
+        let mut v = Vault::open(&path).unwrap();
+        assert!(v.unlock("master-pass-1").is_ok());
+        let previews = v.previews().unwrap();
+        assert_eq!(previews.len(), 1);
+        assert_eq!(previews[0].title, "GitHub");
+        assert!(!v.is_unlocked() == false);
+        v.lock();
+        assert!(!v.is_unlocked());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn wrong_password_rejected() {
+        let path = tmp_path("wrongpw");
+        Vault::create(&path, "right").unwrap();
+        let mut v = Vault::open(&path).unwrap();
+        assert!(matches!(v.unlock("wrong"), Err(VaultError::WrongPassword)));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn tampered_file_rejected() {
+        let path = tmp_path("tamper");
+        {
+            let mut v = Vault::create(&path, "pw-123456").unwrap();
+            v.upsert(Entry::new("A", "u", "p")).unwrap();
+        }
+        let mut raw = fs::read(&path).unwrap();
+        let last = raw.len() - 1;
+        raw[last] ^= 0x01;
+        fs::write(&path, &raw).unwrap();
+        let mut v = Vault::open(&path).unwrap();
+        assert!(v.unlock("pw-123456").is_err());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn header_tamper_invalidates_aad() {
+        let path = tmp_path("hdrtamper");
+        {
+            let mut v = Vault::create(&path, "pw-123456").unwrap();
+            v.upsert(Entry::new("A", "u", "p")).unwrap();
+        }
+        let raw = fs::read(&path).unwrap();
+        let hdr_len = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]) as usize;
+        let header = String::from_utf8_lossy(&raw[HEADER_PREFIX..HEADER_PREFIX + hdr_len]).to_string();
+
+        // 只在头部 JSON 里做等长改写（version 1 -> 7），保证偏移不变、AAD 变化
+        let patched = header.replacen("\"version\":1", "\"version\":7", 1);
+        assert_eq!(patched.len(), header.len(), "头部改写必须等长");
+
+        let mut tampered = raw.clone();
+        tampered[HEADER_PREFIX..HEADER_PREFIX + patched.len()].copy_from_slice(patched.as_bytes());
+        fs::write(&path, &tampered).unwrap();
+
+        let mut v = Vault::open(&path).unwrap();
+        assert!(
+            matches!(v.unlock("pw-123456"), Err(VaultError::WrongPassword)),
+            "头部被改后必须解不开"
+        );
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn revision_increments_on_each_save() {
+        let path = tmp_path("revision");
+        let mut v = Vault::create(&path, "pw").unwrap();
+        let r0 = v.meta().revision;
+        v.upsert(Entry::new("A", "u", "p")).unwrap();
+        let r1 = v.meta().revision;
+        assert!(r1 > r0);
+        v.toggle_favorite(v.entries().unwrap()[0].id.clone().as_str()).unwrap();
+        assert!(v.meta().revision > r1);
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn change_password_rewrites_salt_and_key() {
+        let path = tmp_path("changepw");
+        let mut v = Vault::create(&path, "old-pass").unwrap();
+        v.upsert(Entry::new("A", "u", "p")).unwrap();
+        let salt_before = serde_json::to_string(&v.meta().kdf).unwrap();
+        v.change_password("old-pass", "new-pass").unwrap();
+        drop(v);
+        let mut locked = Vault::open(&path).unwrap();
+        assert!(locked.unlock("old-pass").is_err());
+        assert!(locked.unlock("new-pass").is_ok());
+        let _ = salt_before;
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn create_refuses_overwrite() {
+        let path = tmp_path("nooverwrite");
+        Vault::create(&path, "pw").unwrap();
+        assert!(matches!(Vault::create(&path, "pw"), Err(VaultError::AlreadyExists(_))));
+        let _ = fs::remove_file(&path);
+    }
+}

@@ -1,0 +1,25 @@
+node_modules/
+dist/
+.vite/
+
+# 构建目录（按 BUILD_DIR_RULES，产物不入库）
+build-debug/*
+!build-debug/.gitkeep
+build-test/*
+!build-test/.gitkeep
+build/*
+!build/.gitkeep
+release/*
+!release/.gitkeep
+!release/history/
+
+# Tauri 生成物
+src-tauri/gen/schemas/
+src-tauri/target/
+*.vault
+*.vault.tmp
+
+# 本地日志
+*.log
+.DS_Store
+Thumbs.db

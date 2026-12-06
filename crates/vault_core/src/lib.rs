@@ -1,0 +1,18 @@
+//! Vaultine 核心：本地保险库文件、条目模型、健康检查与 TOTP。
+//!
+//! 这一层不依赖 Tauri，可单独测试、也可被 CLI 复用。
+
+pub mod model;
+pub mod secret;
+pub mod totp;
+pub mod vault;
+
+pub use model::{
+    health_report, is_common_password, now_secs, password_strength, Entry, EntryPreview, HealthIssue,
+    HealthReport, Payload, Snapshot,
+};
+pub use secret::LockedKey;
+pub use vault::{Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};
+
+/// 数据库文件名约定。
+pub const DEFAULT_VAULT_FILE: &str = "personal.vault";

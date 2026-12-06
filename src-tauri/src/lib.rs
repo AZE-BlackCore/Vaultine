@@ -1,0 +1,312 @@
+//! Vaultine Tauri 后端：IPC 命令层。
+//!
+//! 边界约定：前端只发操作意图，主密钥、明文主密码、Argon2 派生都在 Rust 侧完成；
+//! 列表接口只返回不含密码的 `EntryPreview`，密码明文仅在用户主动打开单条时返回。
+
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tauri::{Manager, State};
+use vault_core::{Entry, EntryPreview, HealthReport, Vault, VaultMeta};
+
+mod single_instance;
+mod clipboard;
+
+/// 主密码错误节流：连续失败 3 次后开始指数退避，挡住脚本化的在线猜测。
+pub struct Throttle {
+    failures: u32,
+    blocked_until: Option<Instant>,
+}
+
+impl Throttle {
+    fn new() -> Self {
+        Self { failures: 0, blocked_until: None }
+    }
+
+    /// 需要等待多久才能再试。
+    fn remaining(&self) -> Duration {
+        match self.blocked_until {
+            Some(t) => t.saturating_duration_since(Instant::now()),
+            None => Duration::ZERO,
+        }
+    }
+
+    fn record_failure(&mut self) {
+        self.failures = self.failures.saturating_add(1);
+        if self.failures >= 3 {
+            // 3 次失败 1s，4 次 2s，5 次 4s …… 上限 30s
+            let exp = self.failures - 3;
+            let secs = 1u64 << exp.min(5);
+            self.blocked_until = Some(Instant::now() + Duration::from_secs(secs.min(30)));
+        }
+    }
+
+    fn reset(&mut self) {
+        self.failures = 0;
+        self.blocked_until = None;
+    }
+}
+
+pub struct AppState {
+    pub vault: Mutex<Option<Vault>>,
+    pub vault_path: PathBuf,
+    pub throttle: Mutex<Throttle>,
+}
+
+#[derive(Serialize)]
+pub struct VaultStatus {
+    pub exists: bool,
+    pub path: String,
+    pub meta: Option<VaultMeta>,
+}
+
+#[derive(Serialize)]
+pub struct TotpCode {
+    pub code: String,
+    pub remaining: u64,
+}
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+/// 若尚未加载则打开头部（锁定态），不触发 Argon2。
+fn ensure_open(state: &AppState) -> Result<(), String> {
+    let mut guard = state.vault.lock().map_err(err)?;
+    if guard.is_none() {
+        if Vault::exists(&state.vault_path) {
+            *guard = Some(Vault::open(&state.vault_path).map_err(err)?);
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn app_status(state: State<'_, AppState>) -> Result<VaultStatus, String> {
+    ensure_open(&state)?;
+    let guard = state.vault.lock().map_err(err)?;
+    Ok(VaultStatus {
+        exists: Vault::exists(&state.vault_path),
+        path: state.vault_path.display().to_string(),
+        meta: guard.as_ref().map(|v| v.meta()),
+    })
+}
+
+#[tauri::command]
+fn create_vault(state: State<'_, AppState>, password: String) -> Result<VaultMeta, String> {
+    if password.chars().count() < 8 {
+        return Err("主密码至少 8 个字符".into());
+    }
+    let mut guard = state.vault.lock().map_err(err)?;
+    // Vault::create 内部已落盘一次，这里不再额外 save（之前会白写一次，revision 直接跳到 2）
+    let vault = Vault::create(&state.vault_path, &password).map_err(err)?;
+    let meta = vault.meta();
+    *guard = Some(vault);
+    Ok(meta)
+}
+
+#[tauri::command]
+fn unlock_vault(state: State<'_, AppState>, password: String) -> Result<VaultMeta, String> {
+    ensure_open(&state)?;
+
+    // 先在节流窗口内拦截：既不跑 Argon2，也不去碰保险库
+    {
+        let throttle = state.throttle.lock().map_err(err)?;
+        let wait = throttle.remaining();
+        if wait > Duration::ZERO {
+            return Err(format!(
+                "尝试过于频繁，请等待 {} 秒后再试",
+                wait.as_secs().max(1)
+            ));
+        }
+    }
+
+    let result = {
+        let mut guard = state.vault.lock().map_err(err)?;
+        let vault = guard.as_mut().ok_or("保险库尚未初始化")?;
+        vault.unlock(&password).map(|_| vault.meta())
+    };
+
+    let mut throttle = state.throttle.lock().map_err(err)?;
+    match result {
+        Ok(meta) => {
+            throttle.reset();
+            Ok(meta)
+        }
+        Err(e) => {
+            let msg = e.to_string();
+            throttle.record_failure();
+            let wait = throttle.remaining();
+            if wait > Duration::ZERO {
+                Err(format!("{msg}（连续失败，请等待 {} 秒后再试）", wait.as_secs().max(1)))
+            } else {
+                Err(msg)
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn lock_vault(state: State<'_, AppState>) -> Result<(), String> {
+    let mut guard = state.vault.lock().map_err(err)?;
+    if let Some(v) = guard.as_mut() {
+        v.lock();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn list_entries(state: State<'_, AppState>) -> Result<Vec<EntryPreview>, String> {
+    let guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_ref().ok_or("保险库未加载")?;
+    vault.previews().map_err(err)
+}
+
+#[tauri::command]
+fn get_entry(state: State<'_, AppState>, id: String) -> Result<Entry, String> {
+    let guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_ref().ok_or("保险库未加载")?;
+    vault.get(&id).cloned().map_err(err)
+}
+
+#[tauri::command]
+fn save_entry(state: State<'_, AppState>, entry: Entry) -> Result<String, String> {
+    let mut guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_mut().ok_or("保险库未解锁")?;
+    vault.upsert(entry).map_err(err)
+}
+
+#[tauri::command]
+fn delete_entry(state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let mut guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_mut().ok_or("保险库未解锁")?;
+    vault.remove(&id).map_err(err)
+}
+
+#[tauri::command]
+fn toggle_favorite(state: State<'_, AppState>, id: String) -> Result<bool, String> {
+    let mut guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_mut().ok_or("保险库未解锁")?;
+    vault.toggle_favorite(&id).map_err(err)
+}
+
+#[tauri::command]
+fn totp_code(state: State<'_, AppState>, id: String) -> Result<Option<TotpCode>, String> {
+    let guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_ref().ok_or("保险库未加载")?;
+    Ok(vault
+        .totp(&id)
+        .map_err(err)?
+        .map(|(code, remaining)| TotpCode { code, remaining }))
+}
+
+#[tauri::command]
+fn vault_health(state: State<'_, AppState>) -> Result<HealthReport, String> {
+    let guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_ref().ok_or("保险库未加载")?;
+    vault.health().map_err(err)
+}
+
+#[tauri::command(rename_all = "snake_case")]
+fn change_password(state: State<'_, AppState>, old_password: String, new_password: String) -> Result<(), String> {
+    if new_password.chars().count() < 8 {
+        return Err("新主密码至少 8 个字符".into());
+    }
+    let mut guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_mut().ok_or("保险库未解锁")?;
+    vault.change_password(&old_password, &new_password).map_err(err)
+}
+
+/// 密码生成：拒绝采样保证均匀分布。
+#[tauri::command(rename_all = "snake_case")]
+fn generate_password(length: usize, upper: bool, lower: bool, digits: bool, symbols: bool) -> Result<String, String> {
+    const UPPER: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const LOWER: &str = "abcdefghijkmnopqrstuvwxyz";
+    const DIGITS: &str = "23456789";
+    const SYMBOLS: &str = "!@#$%^&*()-_=+[]{}:,.?";
+    let mut pool = String::new();
+    if upper {
+        pool.push_str(UPPER);
+    }
+    if lower {
+        pool.push_str(LOWER);
+    }
+    if digits {
+        pool.push_str(DIGITS);
+    }
+    if symbols {
+        pool.push_str(SYMBOLS);
+    }
+    if pool.is_empty() {
+        pool.push_str(LOWER);
+    }
+    let len = length.clamp(8, 128);
+    let chars: Vec<char> = pool.chars().collect();
+    let n = chars.len() as u32;
+    let limit = u32::MAX - (u32::MAX % n);
+    let mut out = String::with_capacity(len);
+    while out.chars().count() < len {
+        let b = vault_crypto::random_bytes::<4>().map_err(err)?;
+        let v = u32::from_le_bytes(b);
+        if v >= limit {
+            continue;
+        }
+        out.push(chars[(v % n) as usize]);
+    }
+    Ok(out)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    // 必须最先做：第二个实例直接退出，避免两份内存状态互相覆盖
+    single_instance::ensure_single_instance();
+
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&data_dir)?;
+            let vault_path = data_dir.join("vaults").join(vault_core::DEFAULT_VAULT_FILE);
+            if let Some(parent) = vault_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            app.manage(AppState {
+                vault: Mutex::new(None),
+                vault_path,
+                throttle: Mutex::new(Throttle::new()),
+            });
+
+            // 窗口尺寸交给 tauri.conf.json（逻辑像素）；启动早期调用 set_size/center
+            // 在高 DPI 下会把窗口压成 3×3，因此这里不做运行时调整。
+
+            // 每次窗口拿到焦点就放开前台切换限制，让第二个实例能把本窗口顶上来
+            // （前台锁策略会静默拒绝后台进程的 SetForegroundWindow）。
+            if let Some(win) = app.get_webview_window("main") {
+                single_instance::allow_being_raised();
+                let _ = win.on_window_event(|event| {
+                    if matches!(event, tauri::WindowEvent::Focused(true)) {
+                        single_instance::allow_being_raised();
+                    }
+                });
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_status,
+            create_vault,
+            unlock_vault,
+            lock_vault,
+            list_entries,
+            get_entry,
+            save_entry,
+            delete_entry,
+            toggle_favorite,
+            totp_code,
+            vault_health,
+            change_password,
+            generate_password,
+            clipboard::copy_secret
+        ])
+        .run(tauri::generate_context!())
+        .expect("Vaultine 启动失败");
+}

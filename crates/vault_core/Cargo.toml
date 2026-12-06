@@ -1,0 +1,20 @@
+[package]
+name = "vault_core"
+version.workspace = true
+edition.workspace = true
+description = "Vaultine 本地保险库：.vault 文件格式、条目模型、健康检查、TOTP"
+
+[dependencies]
+vault_crypto = { path = "../vault_crypto" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+uuid = { version = "1", features = ["v4"] }
+thiserror = "2"
+zeroize = "1"
+hmac = "0.12"
+sha1 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+

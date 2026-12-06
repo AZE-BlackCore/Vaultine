@@ -1,0 +1,372 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, isDesktop } from './api'
+import type { Entry, EntryPreview, GenOptions, HealthReport, TotpCode, VaultMeta, VaultStatus } from './types'
+import { copyToClipboard } from './format'
+import LockScreen from './components/LockScreen'
+import Sidebar from './components/Sidebar'
+import Topbar from './components/Topbar'
+import EntryList from './components/EntryList'
+import DetailPanel from './components/DetailPanel'
+import HealthView from './components/HealthView'
+import SyncView from './components/SyncView'
+import GenModal from './components/GenModal'
+import WindowControls from './components/WindowControls'
+
+type View = 'vault' | 'health' | 'sync'
+
+export default function App() {
+  const [status, setStatus] = useState<VaultStatus | null>(null)
+  const [locked, setLocked] = useState(true)
+  const [meta, setMeta] = useState<VaultMeta | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [authError, setAuthError] = useState<string | null>(null)
+
+  const [entries, setEntries] = useState<EntryPreview[]>([])
+  const [report, setReport] = useState<HealthReport | null>(null)
+
+  const [view, setView] = useState<View>('vault')
+  const [filter, setFilter] = useState<'all' | 'fav'>('all')
+  const [tag, setTag] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<Entry | null>(null)
+  const [isNew, setIsNew] = useState(false)
+  const [totp, setTotp] = useState<TotpCode | null>(null)
+
+  const [genOpen, setGenOpen] = useState(false)
+  const [toastMsg, setToastMsg] = useState('')
+
+  const toastTimer = useRef<number | null>(null)
+  const toast = useCallback((msg: string) => {
+    setToastMsg(msg)
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToastMsg(''), 2200)
+  }, [])
+
+  const refresh = useCallback(async () => {
+    const [list, health] = await Promise.all([api.list(), api.health()])
+    setEntries(list)
+    setReport(health)
+  }, [])
+
+  useEffect(() => {
+    api
+      .status()
+      .then((s) => setStatus(s))
+      .catch((e) => setAuthError(String(e)))
+  }, [])
+
+  /* TOTP 每秒刷新 */
+  useEffect(() => {
+    if (!activeId || !detail?.totp_secret) {
+      setTotp(null)
+      return
+    }
+    let alive = true
+    const tick = () => {
+      api.totp(activeId).then((c) => {
+        if (alive) setTotp(c)
+      })
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [activeId, detail?.totp_secret])
+
+  /* Ctrl/Cmd + K 聚焦搜索 */
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        document.querySelector<HTMLInputElement>('.search input')?.focus()
+      }
+      if (e.key === 'Escape') setGenOpen(false)
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [])
+
+  const handleUnlock = async (password: string) => {
+    setBusy(true)
+    setAuthError(null)
+    try {
+      const m = await api.unlock(password)
+      setMeta(m)
+      setLocked(false)
+      await refresh()
+    } catch (e) {
+      setAuthError(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCreate = async (password: string) => {
+    setBusy(true)
+    setAuthError(null)
+    try {
+      const m = await api.createVault(password)
+      setMeta(m)
+      setLocked(false)
+      await refresh()
+      toast('保险库已创建 · 密钥仅驻留内存')
+    } catch (e) {
+      setAuthError(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const lockApp = useCallback(async () => {
+    await api.lock()
+    // 锁定时把页面状态清干净，避免解锁后的明文继续留在前端内存里
+    setLocked(true)
+    setEntries([])
+    setReport(null)
+    setDetail(null)
+    setActiveId(null)
+    setTotp(null)
+    setView('vault')
+    setFilter('all')
+    setTag(null)
+    setQuery('')
+    try {
+      await navigator.clipboard.writeText('')
+    } catch {
+      /* 清不掉就算了，不能因为剪贴板权限阻塞锁定 */
+    }
+  }, [])
+
+  /* 空闲 10 分钟自动锁定（密码管理器基本要求：离开座位不该一直敞着） */
+  useEffect(() => {
+    if (locked) return
+    const IDLE_LOCK_MS = 10 * 60 * 1000
+    let timer = 0
+    const reset = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        void lockApp()
+      }, IDLE_LOCK_MS)
+    }
+    const events = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'focus']
+    const handler = reset as EventListener
+    events.forEach((e) => window.addEventListener(e, handler, { passive: true }))
+    reset()
+    return () => {
+      window.clearTimeout(timer)
+      events.forEach((e) => window.removeEventListener(e, handler))
+    }
+  }, [locked, lockApp])
+
+  const selectEntry = async (id: string) => {
+    setActiveId(id)
+    setIsNew(false)
+    try {
+      const e = await api.get(id)
+      setDetail(e)
+    } catch (err) {
+      toast(String(err))
+    }
+  }
+
+  const newEntry = () => {
+    const ts = Math.floor(Date.now() / 1000)
+    setDetail({
+      id: '',
+      title: '',
+      username: '',
+      password: '',
+      url: '',
+      tags: [],
+      note: '',
+      totp_secret: null,
+      favorite: false,
+      created_at: ts,
+      updated_at: ts,
+      revision: 1,
+    })
+    setIsNew(true)
+    setActiveId(null)
+  }
+
+  const saveEntry = async (entry: Entry) => {
+    const id = await api.save(entry)
+    await refresh()
+    setIsNew(false)
+    setActiveId(id)
+    const fresh = await api.get(id)
+    setDetail(fresh)
+    toast('已保存到本地保险库')
+  }
+
+  const deleteEntry = async (id: string) => {
+    await api.remove(id)
+    setDetail(null)
+    setActiveId(null)
+    await refresh()
+    toast('条目已删除')
+  }
+
+  const toggleFav = async (id: string) => {
+    const fav = await api.toggleFavorite(id)
+    await refresh()
+    setDetail((d) => (d && d.id === id ? { ...d, favorite: fav } : d))
+  }
+
+  /** secret=true 的文本（密码、TOTP）复制 60 秒后自动从剪贴板清除 */
+  const copy = async (text: string, msg: string, secret = false) => {
+    const ok = await copyToClipboard(text, secret ? 60_000 : 0)
+    toast(ok ? msg : '复制失败，请手动选择文本')
+  }
+
+  const filtered = useMemo(() => {
+    let list = entries
+    if (filter === 'fav') list = list.filter((e) => e.favorite)
+    if (tag) list = list.filter((e) => e.tags.includes(tag))
+    if (query.trim()) {
+      const q = query.trim().toLowerCase()
+      list = list.filter((e) =>
+        `${e.title} ${e.username} ${e.url} ${e.tags.join(' ')}`.toLowerCase().includes(q),
+      )
+    }
+    return [...list].sort((a, b) => b.updated_at - a.updated_at)
+  }, [entries, filter, tag, query])
+
+  const listTitle = query ? '搜索结果' : tag ?? (filter === 'fav' ? '收藏' : '全部条目')
+
+  const onNav = (nav: 'all' | 'fav' | 'health' | 'sync') => {
+    if (nav === 'health') return setView('health')
+    if (nav === 'sync') return setView('sync')
+    setView('vault')
+    setFilter(nav === 'fav' ? 'fav' : 'all')
+    setTag(null)
+    setQuery('')
+  }
+
+  const genPassword = useCallback((opts: GenOptions) => api.generate(opts), [])
+
+  const vaultName = (status?.path.split(/[\\/]/).pop() || 'personal.vault').replace(/\.vault$/, '.vault')
+
+  return (
+    <div className="app-window">
+      <div className="titlebar" data-tauri-drag-region>
+        <div className="tb-brand" data-tauri-drag-region>
+          <span className="tb-logo">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4z" />
+            </svg>
+          </span>
+          <span className="tb-title" data-tauri-drag-region>
+            <b>Vaultine</b> · {vaultName}
+          </span>
+        </div>
+        <div className="tb-spacer" data-tauri-drag-region />
+        <div className="badge">
+          <span className="dot" />
+          <span>{isDesktop ? '本地优先 · 已端侧加密' : '演示模式 · 内存数据'}</span>
+        </div>
+        <div className="badge hide-mobile" style={{ borderColor: 'rgba(108,140,255,.28)', background: 'rgba(108,140,255,.10)', color: '#93a8ff' }}>
+          <span className="dot" />
+          <span>{meta ? `rev ${meta.revision} · Argon2id` : 'ChaCha20-Poly1305'}</span>
+        </div>
+        <div className="tb-lock" onClick={lockApp} title="锁定保险库">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <rect x="4" y="10" width="16" height="10" rx="2.5" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+        </div>
+        <WindowControls />
+      </div>
+
+      <div className="shell">
+        <Sidebar
+          view={view}
+          filter={filter}
+          tag={tag}
+          counts={{ all: entries.length, fav: entries.filter((e) => e.favorite).length, score: report?.score ?? 0 }}
+          vaultName={vaultName}
+          vaultPath={meta?.path ?? status?.path ?? '—'}
+          lastSync={meta ? `本地 · 第 ${meta.revision} 版` : '尚未解锁'}
+          onNav={onNav}
+          onTag={(t) => {
+            setTag(t)
+            setView('vault')
+            setQuery('')
+          }}
+          onLock={lockApp}
+        />
+
+        <main className="main">
+          <Topbar query={query} onQuery={setQuery} onNew={newEntry} onGen={() => setGenOpen(true)} desktop={isDesktop} />
+
+          {view === 'vault' && (
+            <div className="workspace">
+              <EntryList title={listTitle} entries={filtered} activeId={activeId} onSelect={selectEntry} />
+              <DetailPanel
+                entry={detail}
+                isNew={isNew}
+                totp={totp}
+                onClose={() => {
+                  setDetail(null)
+                  setIsNew(false)
+                  setActiveId(null)
+                }}
+                onCopy={copy}
+                onSave={saveEntry}
+                onDelete={deleteEntry}
+                onToggleFav={toggleFav}
+                onGenerate={() => setGenOpen(true)}
+              />
+            </div>
+          )}
+
+          {view === 'health' && (
+            <HealthView
+              report={report}
+              onFix={(id) => {
+                setView('vault')
+                selectEntry(id)
+              }}
+            />
+          )}
+
+          {view === 'sync' && <SyncView onToast={toast} lastSync={meta ? `本地版本 rev ${meta.revision}` : '尚未解锁'} />}
+        </main>
+      </div>
+
+      {genOpen && (
+        <GenModal
+          open={genOpen}
+          onClose={() => setGenOpen(false)}
+          generate={genPassword}
+          onUse={(pwd) => {
+            copy(pwd, '密码已复制，粘贴到条目即可')
+            setDetail((d) => (d ? { ...d, password: pwd } : d))
+          }}
+        />
+      )}
+
+      {locked && (
+        <LockScreen
+          exists={!!status?.exists}
+          vaultPath={status?.path ?? 'personal.vault'}
+          busy={busy || !status}
+          error={authError}
+          onUnlock={handleUnlock}
+          onCreate={handleCreate}
+        />
+      )}
+
+      <div className={`toast ${toastMsg ? 'show' : ''}`}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+          <path d="m5 13 4 4L19 7" />
+        </svg>
+        <span>{toastMsg || '已复制'}</span>
+      </div>
+    </div>
+  )
+}

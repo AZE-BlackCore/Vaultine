@@ -1,0 +1,30 @@
+[package]
+name = "vaultine"
+version = "0.1.0"
+description = "Vaultine · 本地优先的密码管理器"
+authors = ["AZE"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "vaultine_lib"
+# 仅桌面端：无需 staticlib/cdylib（移动端才需要），且 mingw 链接 cdylib 会报
+# "export ordinal too large"，故只保留 rlib。
+crate-type = ["rlib"]
+
+[features]
+# 默认启用 custom-protocol：前端资源编译期嵌入 exe，不依赖 vite dev server
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+vault_core = { path = "../crates/vault_core" }
+vault_crypto = { path = "../crates/vault_crypto" }
+uuid = { version = "1", features = ["v4"] }
+

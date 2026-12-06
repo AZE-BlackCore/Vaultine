@@ -1,0 +1,115 @@
+interface Props {
+  view: 'vault' | 'health' | 'sync'
+  filter: 'all' | 'fav'
+  tag: string | null
+  counts: { all: number; fav: number; score: number }
+  vaultName: string
+  vaultPath: string
+  lastSync: string
+  onNav: (nav: 'all' | 'fav' | 'health' | 'sync') => void
+  onTag: (tag: string | null) => void
+  onLock: () => void
+}
+
+const TAGS = ['开发', '云服务', '金融', '个人']
+
+export default function Sidebar({
+  view,
+  filter,
+  tag,
+  counts,
+  vaultName,
+  vaultPath,
+  lastSync,
+  onNav,
+  onTag,
+  onLock,
+}: Props) {
+  const activeOf = (key: 'all' | 'fav' | 'health' | 'sync') => {
+    if (key === 'health') return view === 'health'
+    if (key === 'sync') return view === 'sync'
+    return view === 'vault' && filter === key
+  }
+
+  return (
+    <aside className="sidebar">
+      <div className="vault-switch">
+        <div className="vault-logo">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4z" />
+            <circle cx="12" cy="11" r="2" />
+            <path d="M12 13v3" />
+          </svg>
+        </div>
+        <div className="vault-meta">
+          <span className="vault-name">{vaultName}</span>
+          <span className="vault-path">{vaultPath}</span>
+        </div>
+        <span className="chev">▾</span>
+      </div>
+
+      <div className="nav-wrap">
+        <div className="nav">
+          <div className={`nav-item ${activeOf('all') ? 'active' : ''}`} onClick={() => onNav('all')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <rect x="3" y="4" width="18" height="16" rx="2.5" />
+              <path d="M3 10h18M8 15h5" />
+            </svg>
+            <span>全部条目</span>
+            <span className="count">{counts.all}</span>
+          </div>
+          <div className={`nav-item ${activeOf('fav') ? 'active' : ''}`} onClick={() => onNav('fav')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m12 3 2.9 5.9 6.6.9-4.8 4.6 1.2 6.5L12 17.8 6.1 20.9l1.2-6.5L2.5 9.8l6.6-.9L12 3z" />
+            </svg>
+            <span>收藏</span>
+            <span className="count">{counts.fav}</span>
+          </div>
+          <div className={`nav-item ${activeOf('health') ? 'active' : ''}`} onClick={() => onNav('health')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 12h4l2 6 4-14 2 8h6" />
+            </svg>
+            <span>密码健康</span>
+            <span className="count" style={{ color: '#f0b34a' }}>{counts.score}</span>
+          </div>
+          <div className={`nav-item ${activeOf('sync') ? 'active' : ''}`} onClick={() => onNav('sync')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 12a9 9 0 0 1-15.4 6.3M3 12a9 9 0 0 1 15.4-6.3" />
+              <path d="M21 4v5h-5M3 20v-5h5" />
+            </svg>
+            <span>同步</span>
+            <span className="count">1</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div className="nav-label">分类</div>
+        <div className="tag-row">
+          {TAGS.map((t) => (
+            <div key={t} className={`tag-chip ${tag === t ? 'active' : ''}`} onClick={() => onTag(tag === t ? null : t)}>
+              {t}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="sidebar-foot">
+        <div className="sync-state">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8 12 3 3 5-6" />
+          </svg>
+          <span>{lastSync}</span>
+        </div>
+        <button className="btn-lock" onClick={onLock}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+            <rect x="4" y="10" width="16" height="10" rx="2.5" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+          <span>锁定保险库</span>
+        </button>
+      </div>
+    </aside>
+  )
+}

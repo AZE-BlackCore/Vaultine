@@ -1,0 +1,357 @@
+/**
+ * IPC 封装。
+ *
+ * - 桌面端（Tauri）：所有调用走 Rust 命令层，主密钥与明文主密码不离开 Rust。
+ * - 浏览器（`npm run dev` / 静态预览）：退化为内存 mock，便于单独调 UI；
+ *   mock 明确标记 isDesktop=false，界面会提示「演示模式」。
+ */
+import type {
+  Entry,
+  EntryPreview,
+  GenOptions,
+  HealthReport,
+  TotpCode,
+  VaultMeta,
+  VaultStatus,
+} from './types'
+
+export const isDesktop =
+  typeof window !== 'undefined' && '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
+
+type InvokeFn = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>
+
+let invokeRef: InvokeFn | null = null
+
+async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (!invokeRef) {
+    const mod = await import('@tauri-apps/api/core')
+    invokeRef = mod.invoke as InvokeFn
+  }
+  return invokeRef<T>(cmd, args)
+}
+
+/* ------------------------------------------------------------------ */
+/* mock：仅浏览器演示用                                                  */
+/* ------------------------------------------------------------------ */
+
+const now = () => Math.floor(Date.now() / 1000)
+
+function seedEntries(): Entry[] {
+  const base = now()
+  const mk = (
+    id: string,
+    title: string,
+    username: string,
+    password: string,
+    url: string,
+    tags: string[],
+    opts: Partial<Entry> = {},
+  ): Entry => ({
+    id,
+    title,
+    username,
+    password,
+    url,
+    tags,
+    note: '',
+    favorite: false,
+    created_at: base - 86_400 * 300,
+    updated_at: base - 86_400 * 2,
+    revision: 3,
+    ...opts,
+  })
+
+  return [
+    mk('m1', 'GitHub', 'dev@vaultine.io', 'gH7$kq2!Pz9#Lw4xVb', 'github.com', ['开发'], {
+      favorite: true,
+      totp_secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+      note: '已开启 2FA，恢复码保存在安全笔记中。',
+      updated_at: base - 7_200,
+    }),
+    mk('m2', 'AWS Console', 'admin@vaultine.io', 'Kx9!mQr4#Tz7@Wp2Ld', 'console.aws.amazon.com', ['云服务', '开发'], {
+      favorite: true,
+      totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      note: '生产环境，需配合硬件密钥登录。',
+      updated_at: base - 86_400,
+    }),
+    mk('m3', 'Figma', 'design@vaultine.io', 'Fig#2024!Team$Core8', 'figma.com', ['开发'], {
+      note: '团队空间成员账号。',
+      updated_at: base - 86_400 * 3,
+    }),
+    mk('m4', '支付宝', '138****6721', 'abc1234', 'alipay.com', ['金融', '个人'], {
+      note: '建议尽快更换为强密码。',
+      updated_at: base - 86_400 * 8,
+    }),
+    mk('m5', '招商银行', '6225****8310', 'Cmb@8810#Secure', 'cmbchina.com', ['金融'], {
+      note: '网银登录密码，请勿与支付密码相同。',
+      updated_at: base - 86_400 * 413,
+    }),
+    mk('m6', 'Notion', 'me@vaultine.io', 'Nt7&vBq3!Hs9$Rd1', 'notion.so', ['个人'], {
+      favorite: true,
+      totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      note: '个人知识库主账号。',
+      updated_at: base - 86_400 * 5,
+    }),
+    mk('m7', 'Cloudflare', 'ops@vaultine.io', 'Cf5^jLm8@Uv2#Kn6', 'dash.cloudflare.com', ['云服务', '开发'], {
+      totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      note: 'API Token 单独存于自定义字段。',
+      updated_at: base - 86_400 * 7,
+    }),
+    mk('m8', 'NAS WebDAV', 'vaultuser', 'nas#Storage2023', '192.168.1.12:5005', ['云服务'], {
+      note: '群晖 WebDAV 服务，仅内网可访问。',
+      updated_at: base - 86_400 * 388,
+    }),
+    mk('m9', '微信', 'wxid_vaultine', 'abc1234', 'weixin.qq.com', ['个人'], {
+      note: '与其他条目重复使用同一密码。',
+      updated_at: base - 86_400 * 21,
+    }),
+    mk('m10', 'SSH 跳板机', 'deploy@10.0.3.7', 'ssh-ed25519-key-material', '10.0.3.7:22', ['开发'], {
+      favorite: true,
+      note: '内嵌加密私钥 prod_ed25519。',
+      updated_at: base - 86_400 * 14,
+    }),
+    mk('m11', 'Google', 'me@gmail.com', 'Gg8$Lp2!Wq7#Zx5m', 'accounts.google.com', ['个人', '云服务'], {
+      totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      note: '已启用两步验证。',
+      updated_at: base - 86_400 * 30,
+    }),
+    mk('m12', '路由器管理', 'root', 'admin888', '192.168.1.1', ['个人'], {
+      note: '默认密码，务必修改。',
+      updated_at: base - 86_400 * 730,
+    }),
+  ]
+}
+
+let mockEntries: Entry[] | null = null
+let mockUnlocked = false
+
+function store(): Entry[] {
+  if (!mockEntries) mockEntries = seedEntries()
+  return mockEntries
+}
+
+function strengthOf(pwd: string): number {
+  if (!pwd) return 0
+  if (pwd.length < 8) return 1
+  let pool = 0
+  if (/[a-z]/.test(pwd)) pool += 26
+  if (/[A-Z]/.test(pwd)) pool += 26
+  if (/[0-9]/.test(pwd)) pool += 10
+  if (/[^a-zA-Z0-9]/.test(pwd)) pool += 33
+  const bits = pwd.length * Math.log2(Math.max(pool, 2))
+  if (bits >= 90) return 4
+  if (bits >= 64) return 3
+  if (bits >= 44) return 2
+  return 1
+}
+
+function previewOf(e: Entry): EntryPreview {
+  return {
+    id: e.id,
+    title: e.title,
+    username: e.username,
+    url: e.url,
+    tags: e.tags,
+    favorite: e.favorite,
+    has_totp: !!e.totp_secret,
+    strength: strengthOf(e.password),
+    updated_at: e.updated_at,
+  }
+}
+
+function mockHealth(): HealthReport {
+  const list = store()
+  const counts = new Map<string, number>()
+  for (const e of list) if (e.password) counts.set(e.password, (counts.get(e.password) ?? 0) + 1)
+  let weak = 0
+  let reused = 0
+  let stale = 0
+  const issues: HealthReport['issues'] = []
+  let lenSum = 0
+  for (const e of list) {
+    lenSum += e.password.length
+    const s = strengthOf(e.password)
+    if (s <= 1) {
+      weak += 1
+      issues.push({ level: 'high', entry_id: e.id, title: e.title, reason: '密码长度或复杂度不足' })
+    }
+    if ((counts.get(e.password) ?? 0) > 1) {
+      reused += 1
+      issues.push({
+        level: 'high',
+        entry_id: e.id,
+        title: e.title,
+        reason: `与另外 ${(counts.get(e.password) ?? 1) - 1} 个条目重复使用同一密码`,
+      })
+    }
+    const age = Math.floor((now() - e.updated_at) / 86_400)
+    if (age > 365) {
+      stale += 1
+      issues.push({ level: 'medium', entry_id: e.id, title: e.title, reason: `上次更新于 ${age} 天前` })
+    }
+  }
+  return {
+    score: Math.max(10, 100 - weak * 8 - reused * 5 - stale * 3),
+    total: list.length,
+    weak,
+    reused,
+    stale,
+    totp_enabled: list.filter((e) => e.totp_secret).length,
+    avg_length: Math.round(lenSum / Math.max(1, list.length)),
+    issues: issues.slice(0, 12),
+  }
+}
+
+const mockMeta = (): VaultMeta => ({
+  path: '演示模式 · 未连接桌面端',
+  version: 1,
+  revision: 7,
+  kdf: { m_cost: 65536, t_cost: 3, p: 4 },
+  created_at: now() - 86_400 * 300,
+  updated_at: now(),
+  unlocked: mockUnlocked,
+  entry_count: store().length,
+})
+
+/* ------------------------------------------------------------------ */
+/* 对外 API                                                            */
+/* ------------------------------------------------------------------ */
+
+export const api = {
+  async status(): Promise<VaultStatus> {
+    if (!isDesktop) return { exists: true, path: mockMeta().path, meta: mockMeta() }
+    return invoke<VaultStatus>('app_status')
+  },
+
+  async createVault(password: string): Promise<VaultMeta> {
+    if (!isDesktop) {
+      mockUnlocked = true
+      return mockMeta()
+    }
+    return invoke<VaultMeta>('create_vault', { password })
+  },
+
+  async unlock(password: string): Promise<VaultMeta> {
+    if (!isDesktop) {
+      if (password.length < 4) throw new Error('演示模式下请输入至少 4 位密码')
+      mockUnlocked = true
+      return mockMeta()
+    }
+    return invoke<VaultMeta>('unlock_vault', { password })
+  },
+
+  async lock(): Promise<void> {
+    if (!isDesktop) {
+      mockUnlocked = false
+      return
+    }
+    await invoke('lock_vault')
+  },
+
+  async list(): Promise<EntryPreview[]> {
+    if (!isDesktop) return store().map(previewOf)
+    return invoke<EntryPreview[]>('list_entries')
+  },
+
+  async get(id: string): Promise<Entry> {
+    if (!isDesktop) {
+      const found = store().find((e) => e.id === id)
+      if (!found) throw new Error('找不到条目')
+      return { ...found }
+    }
+    return invoke<Entry>('get_entry', { id })
+  },
+
+  async save(entry: Entry): Promise<string> {
+    if (!isDesktop) {
+      if (!entry.id) {
+        const fresh: Entry = {
+          ...entry,
+          id: `local-${Date.now()}`,
+          created_at: now(),
+          updated_at: now(),
+          revision: 1,
+        }
+        store().unshift(fresh)
+        return fresh.id
+      }
+      const idx = store().findIndex((e) => e.id === entry.id)
+      if (idx >= 0) store()[idx] = { ...entry, updated_at: now(), revision: entry.revision + 1 }
+      else store().unshift({ ...entry, updated_at: now() })
+      return entry.id
+    }
+    return invoke<string>('save_entry', { entry })
+  },
+
+  async remove(id: string): Promise<void> {
+    if (!isDesktop) {
+      if (mockEntries) mockEntries = mockEntries.filter((e) => e.id !== id)
+      return
+    }
+    await invoke('delete_entry', { id })
+  },
+
+  async toggleFavorite(id: string): Promise<boolean> {
+    if (!isDesktop) {
+      const e = store().find((x) => x.id === id)
+      if (!e) throw new Error('找不到条目')
+      e.favorite = !e.favorite
+      return e.favorite
+    }
+    return invoke<boolean>('toggle_favorite', { id })
+  },
+
+  async totp(id: string): Promise<TotpCode | null> {
+    if (!isDesktop) {
+      const e = store().find((x) => x.id === id)
+      if (!e?.totp_secret) return null
+      const period = 30
+      const remaining = period - (Math.floor(Date.now() / 1000) % period)
+      const t = Math.floor(Date.now() / 30000)
+      const code = String((812455 + t * 137) % 1_000_000).padStart(6, '0')
+      return { code, remaining }
+    }
+    return invoke<TotpCode | null>('totp_code', { id })
+  },
+
+  async health(): Promise<HealthReport> {
+    if (!isDesktop) return mockHealth()
+    return invoke<HealthReport>('vault_health')
+  },
+
+  async generate(opts: GenOptions): Promise<string> {
+    if (!isDesktop) {
+      const pool =
+        (opts.upper ? 'ABCDEFGHJKLMNPQRSTUVWXYZ' : '') +
+        (opts.lower ? 'abcdefghijkmnopqrstuvwxyz' : '') +
+        (opts.digits ? '23456789' : '') +
+        (opts.symbols ? '!@#$%^&*()-_=+[]{}:,.?' : '') || 'abcdefghijkmnopqrstuvwxyz'
+      const buf = new Uint32Array(opts.length)
+      crypto.getRandomValues(buf)
+      return Array.from(buf, (v) => pool[v % pool.length]).join('')
+    }
+    return invoke<string>('generate_password', {
+      length: opts.length,
+      upper: opts.upper,
+      lower: opts.lower,
+      digits: opts.digits,
+      symbols: opts.symbols,
+    })
+  },
+
+  /**
+   * 敏感文本复制：写入与到期清除都在 Rust 侧完成，清除前比对内容，
+   * 不会像 WebView 那样「读不到就无条件清空」而误伤用户后来复制的内容。
+   */
+  async copySecret(text: string, clearAfterMs: number): Promise<boolean> {
+    if (!isDesktop) return false
+    try {
+      await invoke('copy_secret', { text, clearAfterMs })
+      return true
+    } catch {
+      return false
+    }
+  },
+}
+
+export { strengthOf }

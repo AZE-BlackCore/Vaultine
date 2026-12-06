@@ -1,0 +1,5 @@
+[toolchain]
+# Tauri 2.8 / tauri-utils 2.11 要求 rustc >= 1.92，本项目锁定 stable 通道。
+# 全局默认工具链仍为 1.87，仅在本目录生效（rustup override）。
+channel = "stable"
+profile = "minimal"
