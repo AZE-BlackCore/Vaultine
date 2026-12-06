@@ -16,6 +16,8 @@ export interface Entry {
   username: string
   password: string
   url: string
+  /** 额外入口（同一账号的多套子域）。主网址仍放在 url，这两个字段合并参与插件匹配 */
+  urls?: string[]
   tags: string[]
   note: string
   totp_secret?: string | null

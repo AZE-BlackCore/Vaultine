@@ -11,6 +11,7 @@ use tauri::{Manager, State};
 use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta};
 
 mod single_instance;
+mod bridge;
 mod clipboard;
 mod tray;
 
@@ -351,6 +352,19 @@ fn set_close_to_tray(enabled: bool) {
     tray::set_close_to_tray(enabled);
 }
 
+/// 浏览器插件请求保存新凭据时，用户在确认框里的答复。
+///
+/// 这是唯一的落库开关：bridge 线程在等到 `true` 之前不会写库，
+/// 所以网页脚本拿不到「静默往库里塞一条」的能力。
+#[tauri::command(rename_all = "snake_case")]
+fn confirm_bridge_save(
+    bridge: State<'_, bridge::BridgeState>,
+    rid: String,
+    accept: bool,
+) -> bool {
+    bridge.confirm(&rid, accept)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 必须最先做：第二个实例直接退出，避免两份内存状态互相覆盖
@@ -399,6 +413,8 @@ pub fn run() {
             }
 
             tray::build(app.handle())?;
+            // 浏览器桥：起不来只影响插件，不影响桌面端本体，所以错误在内部吞掉并打日志
+            bridge::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -419,6 +435,7 @@ pub fn run() {
             export_entries,
             import_csv,
             set_close_to_tray,
+            confirm_bridge_save,
             generate_password,
             clipboard::copy_secret
         ])

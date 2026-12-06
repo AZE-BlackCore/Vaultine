@@ -402,6 +402,21 @@ export const api = {
   },
 
   /**
+   * 浏览器插件请求保存新凭据时，用户在确认框里的答复。
+   *
+   * 这是唯一能让 bridge 继续落库的信号：Rust 侧在收到 `true` 之前不写库，
+   * 所以网页脚本没办法「静默往库里塞一条」。
+   */
+  async confirmBridgeSave(rid: string, accept: boolean): Promise<boolean> {
+    if (!isDesktop) return false
+    try {
+      return await invoke<boolean>('confirm_bridge_save', { rid, accept })
+    } catch {
+      return false
+    }
+  },
+
+  /**
    * 敏感文本复制：写入与到期清除都在 Rust 侧完成，清除前比对内容，
    * 不会像 WebView 那样「读不到就无条件清空」而误伤用户后来复制的内容。
    */

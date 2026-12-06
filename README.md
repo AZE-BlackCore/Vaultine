@@ -19,6 +19,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 历史版本回滚 | 每次保存前把上一版整份留进 `history/`（最多 5 份），可在安全设置里一键退回 |
 | 导入 / 导出 | 导出 CSV / JSON（默认不含密码，含密码须显式开关）；导入常见中英文表头的 CSV，按「标题 + 账号」判重 |
 | 托盘常驻 | 关闭窗口默认收进托盘（可改成直接退出），托盘菜单：显示窗口 / 锁定保险库 / 退出 |
+| 浏览器插件（Chromium） | 在登录页一键填充；新登录可存回保险库（须桌面端确认）。密码只在本机流转，见「五、浏览器插件」 |
 | 桌面交互 | 无边框窗口、自绘标题栏、列表 / 详情双栏；≤860px 自动切移动布局 |
 | 纯浏览器演示 | `npm run dev` 下不依赖 Rust，用内存 mock 走通全部界面（标注「演示模式」） |
 
@@ -30,12 +31,14 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 模块 | 状态 |
 |---|---|
 | `crates/vault_crypto`（Argon2id 派生 + ChaCha20-Poly1305 AEAD + 内存零化） | ✅ 已实现，6 个单测 |
-| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码） | ✅ 已实现，30 个单测 |
-| Tauri IPC 命令层（19 个命令） | ✅ 已实现 |
-| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为） | ✅ 已实现，桌面与移动布局 |
-| 构建（debug + release）与 36 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码、网址匹配） | ✅ 已实现，43 个单测 |
+| `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，5 个单测 |
+| Tauri IPC 命令层（20 个命令，含 `clipboard::copy_secret`） | ✅ 已实现 |
+| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
+| 浏览器扩展 `extension/`（MV3，Chromium） | ✅ 代码完成；需人工在浏览器里加载，见第五节 |
+| 构建（debug + release）与 54 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
-| 云端同步（WebDAV / S3）、Windows Hello、浏览器扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
+| 云端同步（WebDAV / S3）、Windows Hello、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
 ## 三、目录结构
 
@@ -48,16 +51,26 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 │   ├── styles.css           # 设计样式（含 860px 移动端断点）
 │   └── App.tsx              # 状态编排
 ├── src-tauri/               # Tauri 应用与 IPC 命令
-│   ├── src/lib.rs           # 18 个业务命令 + 注册 clipboard::copy_secret
+│   ├── src/lib.rs           # 19 个业务命令 + 注册 clipboard::copy_secret
+│   ├── src/bridge.rs        # 浏览器桥：命名管道服务、token 鉴权、origin 二次校验、保存确认队列
 │   ├── src/tray.rs         # 托盘常驻：关闭收进托盘、菜单（显示 / 锁定 / 退出）
 │   ├── src/single_instance.rs  # 命名互斥体单实例 + 窗口唤起
 │   ├── src/clipboard.rs     # 敏感文本剪贴板（写入 / 比对 / 到期清除）
 │   └── tauri.conf.json      # 窗口、CSP、打包配置
 ├── crates/
 │   ├── vault_crypto/        # 纯密码学，无 IO
-│   └── vault_core/          # 保险库格式与业务模型，不依赖 Tauri
+│   ├── vault_core/          # 保险库格式与业务模型，不依赖 Tauri
+│   └── vault_bridge/        # Native Messaging 协议 + vaultine-bridge.exe（不依赖 Tauri）
+├── extension/               # Chromium 扩展（MV3，原生 ES module，无构建）
+│   ├── manifest.json        # 无 host_permissions，按需注入
+│   ├── bridge.js            # 唯一的 native 通道
+│   ├── background.js        # service worker，转发可能超时的请求
+│   └── popup.js / .html / .css
 ├── scripts/
 │   ├── preflight.ps1        # 发版前门禁（含依赖漏洞扫描与打包）
+│   ├── install-native-host.ps1    # 注册 Native Messaging host（Chrome / Edge / Chromium）
+│   ├── uninstall-native-host.ps1  # 撤销注册
+│   ├── bridge-selftest.mjs  # 模拟浏览器，直连 bridge 验证协议
 │   ├── cdp-eval.mjs         # 对运行中的 WebView2 执行 JS（调试 IPC / 布局）
 │   └── cdp-shot.mjs         # 通过 CDP 截图（须旧版 --headless + --force-device-scale-factor=1）
 ├── docs/                    # 架构、格式规范、构建记录、安全审计、截图
@@ -84,9 +97,13 @@ npm run build        # tsc --noEmit + vite build
 Rust 侧，在项目根执行（`vaultine` 是 workspace 成员）：
 
 ```powershell
-cargo test -p vault_crypto -p vault_core   # 单元测试
+cargo test -p vault_crypto -p vault_core -p vault_bridge   # 单元测试
 cargo build -p vaultine --release          # 正式版编译
+cargo build -p vault_bridge --release      # 浏览器桥（须与 vaultine.exe 同目录）
 ```
+
+浏览器插件不需要构建：`extension/` 目录本身就是加载单元，改完在 `chrome://extensions`
+里点一下「刷新」即可。
 
 构建产物目录由 `CARGO_TARGET_DIR` 控制。本项目约定三个并列目录，避免开发增量产物污染发版构建：
 `build-debug`（日常开发编译）、`build-test`（发版前全量测试）、`build`（正式版编译）。
@@ -156,8 +173,48 @@ npx tauri build --bundles nsis
    界面显示「拒绝连接」。
 4. **CSP 与内联样式**：`tauri.conf.json` 的 `style-src` 需保留 `'unsafe-inline'`，Vite 注入的样式才能生效。
 5. **不要在 setup 里运行时改窗口尺寸**：高 DPI（如 200%）下会被压成 3×3，尺寸一律交给 `tauri.conf.json`。
+6. **`windows-sys` 需要裸名的 binutils**：`interprocess`（浏览器桥用）间接依赖它，编译期要 `dlltool`
+   生成 import library，而 `dlltool` 自己还要调 `as`。MinGW 只提供 `x86_64-w64-mingw32-*` 前缀版本，
+   要把 `dlltool` / `as` / `ar` / `ld` / `objdump` / `objcopy` 复制成裸名，并保证该 `bin` 目录在 `PATH` 里，
+   否则报 `error calling dlltool 'dlltool.exe': program not found` 或 `dlltool could not create import library`。
 
-## 五、数据与安全模型
+## 五、浏览器插件（Chromium）
+
+`extension/` 是一个 Manifest V3 扩展。它自己**不存任何凭据**，每次填充都现问桌面端，密码只在
+「用户点了一下 + 域名匹配 + 保险库已解锁」三个条件同时成立时才从主进程出来。
+
+**安装分两步**（开发期）：
+
+1. Chrome / Edge 打开 `chrome://extensions`（Edge 是 `edge://extensions`），开「开发者模式」，
+   点「加载已解压的扩展程序」，选 `extension\` 目录，记下卡片上显示的扩展 ID。
+2. 以管理员或普通用户身份跑（**不需要管理员**，写的是 HKCU）：
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\install-native-host.ps1 -ExtensionId <扩展ID>
+   ```
+
+   脚本会把 manifest 写到 `%LOCALAPPDATA%\Vaultine\native-host\`，并在 Chrome / Edge / Chromium
+   三个根键下各注册一次。**浏览器需要重启**才会重新读注册表。撤销用 `uninstall-native-host.ps1`。
+
+`vaultine-bridge.exe` 必须与 `vaultine.exe` 放在同一目录（bridge 默认就在同目录找桌面端）。
+**当前 0.1.0 安装包里还没有这个文件**——插件与安装包的集成（`bundle.resources` + 安装时写注册表）
+排在下一轮，暂时需要 `cargo build -p vault_bridge --release` 后手动复制到安装目录。
+
+**能做什么**：
+
+- 点扩展图标 → 看到当前站点匹配的条目（精确 / 子域分开标）→ 点「填充」→ 账号密码进入表单，
+  焦点落在密码框，**不自动提交**。
+- 页面上没有条目时 → 「保存此页面的账号」→ 读当前表单 → 桌面端弹确认框（放大显示域名、说明是
+  新建还是更新）→ 用户确认后才写库。
+- 保险库锁定时 → 点「唤出 Vaultine 解锁」，只会把窗口叫到前台，主密码永远在桌面端输入。
+
+**域名匹配用 Public Suffix List 算 eTLD+1**，不是字符串包含：`https://github.com.evil.com` 的
+registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http` 页面允许填充（会标红提示
+未加密），`file:` / `data:` / 扩展页一律不匹配。
+
+**不做**：常驻注入、`host_permissions`、自动填充、自动提交、Firefox。
+
+## 六、数据与安全模型
 
 - 主密码从不落盘；`Argon2id(m=64MiB, t=3, p=4) + salt` 派生出 32 字节文件密钥。
 - 文件 = 明文头（KDF 参数 / salt / revision）+ `ChaCha20-Poly1305` 密文；**头部整体作为 AAD**，
@@ -191,7 +248,7 @@ npx tauri build --bundles nsis
 防什么、不防什么写得很直白，见 [安全审计记录](docs/04-安全审计.md) 第五节；那里也列了仅剩的两项遗留
 （exe 未数字签名、管理员权限进程可读库文件）与理由。
 
-## 六、已知限制（0.1.0）
+## 七、已知限制（0.1.0）
 
 1. 云端同步（WebDAV / S3）仅界面占位，未实现传输与冲突合并。
 2. Windows Hello / Touch ID 未接入，解锁按钮为禁用态。
@@ -209,8 +266,14 @@ npx tauri build --bundles nsis
 9. 窗口收进托盘后 WebView2 会节流后台定时器，「空闲 10 分钟自动锁定」可能被推迟。
    空闲计时仍在渲染进程里，没挪到 Rust 侧；离开座位请手动锁定或用托盘的「锁定保险库」。
 10. 无边框窗口目前是直角，未做 Windows 11 圆角。
+11. 浏览器扩展**没有在真实浏览器里跑过**：Chrome 137 起移除了 `--load-extension` 命令行开关，
+    无头自动化加载未打包扩展不可行，需要人工在 `chrome://extensions` 里加载 `extension\` 目录。
+    桌面端侧的桥与匹配逻辑已用 `scripts/bridge-selftest.mjs` 全链路实测（见构建记录第十二节），
+    但「填充进真实表单」「填充后 DevTools 里有没有密码残留」这两项还缺人工验证。
+12. 扩展 ID 未固定（未写 `manifest.key`）。重新加载目录后 ID 可能变化，要重跑
+    `install-native-host.ps1 -ExtensionId <新ID>`，否则扩展会报「连不上桌面端」。
 
-## 七、界面
+## 八、界面
 
 无边框窗口，标题栏只有一层：品牌名 / 状态徽标 / 自绘的最小化、最大化、关闭。
 
@@ -238,10 +301,11 @@ npx tauri build --bundles nsis
 `docs/screenshots/` 下另有 `window-frameless.png`（解锁页）与 `web-*` 三档浏览器基准图。
 `desktop-running*.png` 是改无边框之前的旧界面，仅作历史对照。
 
-## 八、相关文档
+## 九、相关文档
 
 - [架构设计](docs/01-架构设计.md) — 三层划分、状态机、命令清单
 - [Vault 文件格式规范](docs/02-Vault文件格式规范.md) — `VLTN` 头、密文布局、版本演进
 - [构建与验证记录（0.1.0）](docs/03-构建与验证记录.md) — 命令、踩坑、每次加固的实测记录
-- [全量测试与打包验证（0.1.0）](docs/20261206-Vaultine-0.1.0-全量测试与打包验证.md) — 36/36 单测、NSIS 安装包安装/卸载实测、资产哈希
+- [全量测试与打包验证（0.1.0）](docs/20261206-Vaultine-0.1.0-全量测试与打包验证.md) — 单测、NSIS 安装包安装/卸载实测、资产哈希
+- [浏览器插件方案与实现](docs/20261206-浏览器插件方案.md) — 为什么不走 HTTP、PSL 匹配、保存确认流程、实测记录
 - [安全审计记录（0.1.0）](docs/04-安全审计.md) — 16 项修复、威胁模型边界、依赖扫描结论

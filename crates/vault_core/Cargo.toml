@@ -14,6 +14,9 @@ thiserror = "2"
 zeroize = "1"
 hmac = "0.12"
 sha1 = "0.10"
+# 算 registrable domain 必须靠公共后缀表：`co.uk`、`com.cn` 这类多级后缀没有表就判错，
+# 而判错的方向正好是「把别人家的站点当成自己家」，所以这里不用字符串启发式。
+psl = "2"
 
 [dev-dependencies]
 tempfile = "3"

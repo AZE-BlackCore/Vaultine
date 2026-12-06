@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/vault_crypto", "crates/vault_core", "src-tauri"]
+members = ["crates/vault_crypto", "crates/vault_core", "crates/vault_bridge", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

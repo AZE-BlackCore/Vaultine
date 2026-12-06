@@ -13,6 +13,8 @@ import SyncView from './components/SyncView'
 import GenModal from './components/GenModal'
 import SettingsModal from './components/SettingsModal'
 import PortabilityModal from './components/PortabilityModal'
+import BridgeSaveModal from './components/BridgeSaveModal'
+import type { BridgeSaveRequest } from './components/BridgeSaveModal'
 import WindowControls from './components/WindowControls'
 
 type View = 'vault' | 'health' | 'sync'
@@ -40,6 +42,7 @@ export default function App() {
   const [genOpen, setGenOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [portabilityOpen, setPortabilityOpen] = useState(false)
+  const [bridgeSave, setBridgeSave] = useState<BridgeSaveRequest | null>(null)
   const [toastMsg, setToastMsg] = useState('')
 
   const toastTimer = useRef<number | null>(null)
@@ -145,7 +148,26 @@ export default function App() {
     setQuery('')
     setSettingsOpen(false)
     setPortabilityOpen(false)
+    setBridgeSave(null)
   }, [])
+
+  const decideBridgeSave = useCallback(
+    async (accept: boolean) => {
+      const req = bridgeSave
+      if (!req) return
+      setBridgeSave(null)
+      const handled = await api.confirmBridgeSave(req.rid, accept)
+      if (!handled) {
+        toast('这条保存请求已失效（可能等待超时），请在浏览器里重新点保存')
+        return
+      }
+      if (accept) {
+        toast(`已写入「${req.title}」`)
+        await refresh()
+      }
+    },
+    [bridgeSave, refresh, toast],
+  )
 
   const lockApp = useCallback(async () => {
     await api.lock()
@@ -183,6 +205,46 @@ export default function App() {
     if (!isDesktop) return
     void api.setCloseToTray(readCloseToTray())
   }, [])
+
+  /* 浏览器插件请求保存凭据：只在用户点确认后才落库（Rust 侧在等这个答复） */
+  useEffect(() => {
+    if (!isDesktop) return
+    let unlisten: (() => void) | undefined
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<BridgeSaveRequest>('bridge-save-request', (e) => {
+          setBridgeSave(e.payload)
+        }),
+      )
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      unlisten?.()
+    }
+  }, [])
+
+  /* 条目被插件写入后刷新列表，否则界面上看不到刚存的那条 */
+  useEffect(() => {
+    if (!isDesktop || locked) return
+    let unlisten: (() => void) | undefined
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) => listen('vault-changed', () => void refresh()))
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      unlisten?.()
+    }
+  }, [locked, refresh])
 
   /* 空闲 10 分钟自动锁定（密码管理器基本要求：离开座位不该一直敞着） */
   useEffect(() => {
@@ -461,6 +523,8 @@ export default function App() {
           onImported={refresh}
         />
       )}
+
+      <BridgeSaveModal request={bridgeSave} onDecide={decideBridgeSave} />
 
       {locked && (
         <LockScreen

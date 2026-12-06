@@ -3,6 +3,7 @@
 //! 这一层不依赖 Tauri，可单独测试、也可被 CLI 复用。
 
 pub mod backup;
+pub mod match_url;
 pub mod model;
 pub mod portable;
 pub mod secret;
@@ -10,6 +11,7 @@ pub mod totp;
 pub mod vault;
 
 pub use backup::BackupInfo;
+pub use match_url::{match_entries, match_entry, parse_site, MatchLevel, Site, SiteMatch};
 
 pub use model::{
     health_report, is_common_password, now_secs, password_strength, Entry, EntryPreview, HealthIssue,

@@ -21,6 +21,11 @@ pub struct Entry {
     pub password: String,
     #[serde(default)]
     pub url: String,
+    /// 一个账号常对应多个入口（`github.com` 与 `gist.github.com`、`console.aws.amazon.com` 与
+    /// `signin.aws.amazon.com`）。`url` 保留为主网址以兼容旧库与 CSV 导出，这里只放额外入口；
+    /// 浏览器插件匹配时两者合并使用（见 `Entry::all_urls`）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub urls: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
     #[serde(default)]
@@ -44,6 +49,7 @@ impl std::fmt::Debug for Entry {
             .field("username", &self.username)
             .field("password", &"<已隐藏>")
             .field("url", &self.url)
+            .field("urls", &self.urls)
             .field("tags", &self.tags)
             .field("note", &"<已隐藏>")
             .field("totp_secret", &self.totp_secret.as_ref().map(|_| "<已隐藏>"))
@@ -77,6 +83,7 @@ impl Entry {
             username: username.into(),
             password: password.into(),
             url: String::new(),
+            urls: Vec::new(),
             tags: Vec::new(),
             note: String::new(),
             totp_secret: None,
@@ -85,6 +92,18 @@ impl Entry {
             updated_at: ts,
             revision: 1,
         }
+    }
+
+    /// 主网址 + 额外入口，去掉空串与重复项。浏览器插件匹配只看这一个来源。
+    pub fn all_urls(&self) -> Vec<String> {
+        let mut out = Vec::with_capacity(self.urls.len() + 1);
+        for u in std::iter::once(&self.url).chain(self.urls.iter()) {
+            let t = u.trim();
+            if !t.is_empty() && !out.iter().any(|x: &String| x == t) {
+                out.push(t.to_string());
+            }
+        }
+        out
     }
 
     pub fn preview(&self) -> EntryPreview {

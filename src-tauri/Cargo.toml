@@ -29,5 +29,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 vault_core = { path = "../crates/vault_core" }
 vault_crypto = { path = "../crates/vault_crypto" }
+# 浏览器桥的协议定义与 bridge 侧共用，避免两边各写一份「字段名一致」的约定
+vault_bridge = { path = "../crates/vault_bridge" }
+# 主进程侧的命名管道监听；与 bridge 用同一个实现，保证 Windows 上管道名语义一致
+interprocess = "2"
 uuid = { version = "1", features = ["v4"] }
 
