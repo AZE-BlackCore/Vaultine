@@ -6,11 +6,23 @@ interface Props {
   vaultPath: string
   busy: boolean
   error: string | null
+  /** 已为本库开启 Hello 且这台机器能用：才把按钮露出来 */
+  helloReady: boolean
   onUnlock: (password: string) => void
+  onHelloUnlock: () => void
   onCreate: (password: string) => void
 }
 
-export default function LockScreen({ exists, vaultPath, busy, error, onUnlock, onCreate }: Props) {
+export default function LockScreen({
+  exists,
+  vaultPath,
+  busy,
+  error,
+  helloReady,
+  onUnlock,
+  onHelloUnlock,
+  onCreate,
+}: Props) {
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
 
@@ -72,13 +84,15 @@ export default function LockScreen({ exists, vaultPath, busy, error, onUnlock, o
         <button className="lock-btn" onClick={submit} disabled={busy}>
           {busy ? '正在派生密钥…' : exists ? '解锁' : '创建保险库'}
         </button>
-        <button className="bio-btn" disabled title="桌面端接入 Windows Hello 后可用">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-            <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
-            <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v2" />
-          </svg>
-          <span>使用 Windows Hello 解锁（待接入）</span>
-        </button>
+        {helloReady && (
+          <button className="bio-btn" onClick={onHelloUnlock} disabled={busy}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+              <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
+              <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v2" />
+            </svg>
+            <span>使用 Windows Hello 解锁</span>
+          </button>
+        )}
         {error && (
           <div style={{ marginTop: 10, fontSize: 11.5, color: 'var(--red)', lineHeight: 1.6 }}>{error}</div>
         )}

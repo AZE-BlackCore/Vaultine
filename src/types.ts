@@ -129,3 +129,23 @@ export interface SyncConfigInput {
   /** `null` 表示沿用已保存的密码；`''` 表示清除 */
   password: string | null
 }
+
+/** Windows Hello 解锁的可用状态 */
+export interface HelloStatus {
+  /** 这台机器 / 这个账户能不能用（有 PIN 或已录入生物识别） */
+  available: boolean
+  /** 是否已经为本库开启过 Hello 解锁 */
+  configured: boolean
+  /** 直接显示在设置项下面的说明 */
+  detail: string
+}
+
+/**
+ * Hello 命令的失败形状。`code` 用来分支，`message` 直接给人看：
+ * - `not_enabled` 没开启 · `stale` 材料失效（改过主密码 / 换过库，需重新开启）
+ * - `cancelled` 用户取消 · `denied` 验证未通过 · `unavailable` 不可用 · `wrong_password` 主密码错
+ */
+export interface HelloErrorInfo {
+  code: string
+  message: string
+}

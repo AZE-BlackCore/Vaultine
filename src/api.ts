@@ -11,6 +11,8 @@ import type {
   EntryPreview,
   GenOptions,
   HealthReport,
+  HelloErrorInfo,
+  HelloStatus,
   SyncConfigInput,
   SyncOutcome,
   SyncStatus,
@@ -446,7 +448,43 @@ export const api = {
   async syncDisconnect(): Promise<SyncStatus> {
     if (!isDesktop) throw new Error('演示模式没有同步')
     return invoke<SyncStatus>('sync_disconnect')
-  },  /**
+  },
+
+  /* ------------------------------------------------------- Windows Hello */
+
+  async helloStatus(): Promise<HelloStatus> {
+    if (!isDesktop) {
+      return { available: false, configured: false, detail: '演示模式不支持 Windows Hello' }
+    }
+    return invoke<HelloStatus>('hello_status')
+  },
+
+  /** 开启：Rust 侧先用主密码校验身份，再弹 Hello 对话框，最后封存文件密钥。 */
+  async helloEnable(password: string): Promise<void> {
+    if (!isDesktop) throw new Error('演示模式不支持 Windows Hello')
+    try {
+      await invoke('hello_enable', { password })
+    } catch (e) {
+      throw normalizeHelloError(e)
+    }
+  },
+
+  async helloDisable(): Promise<void> {
+    if (!isDesktop) return
+    await invoke('hello_disable')
+  },
+
+  /** 用 Hello 解锁。失败抛 `{ code, message }`，调用方按 code 分支。 */
+  async helloUnlock(): Promise<VaultMeta> {
+    if (!isDesktop) throw new Error('演示模式不支持 Windows Hello')
+    try {
+      return await invoke<VaultMeta>('hello_unlock')
+    } catch (e) {
+      throw normalizeHelloError(e)
+    }
+  },
+
+  /**
    * 敏感文本复制：写入与到期清除都在 Rust 侧完成，清除前比对内容，
    * 不会像 WebView 那样「读不到就无条件清空」而误伤用户后来复制的内容。
    */
@@ -459,6 +497,18 @@ export const api = {
       return false
     }
   },
+}
+
+function normalizeHelloError(e: unknown): HelloErrorInfo {
+  if (e && typeof e === 'object' && 'code' in e) {
+    const o = e as { code?: unknown; message?: unknown }
+    return { code: String(o.code ?? 'failed'), message: String(o.message ?? '') }
+  }
+  return { code: 'failed', message: String(e) }
+}
+
+export function isHelloError(e: unknown): e is HelloErrorInfo {
+  return !!e && typeof e === 'object' && typeof (e as HelloErrorInfo).code === 'string'
 }
 
 export { strengthOf }

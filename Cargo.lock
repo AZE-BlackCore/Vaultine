@@ -4164,6 +4164,9 @@ dependencies = [
  "vault_core",
  "vault_crypto",
  "vault_sync",
+ "windows",
+ "windows-core",
+ "windows-future",
  "windows-sys 0.61.2",
 ]
 

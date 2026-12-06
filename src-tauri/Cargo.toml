@@ -38,6 +38,18 @@ interprocess = "2"
 uuid = { version = "1", features = ["v4"] }
 
 
-# DPAPI：WebDAV 密码必须绑定当前 Windows 用户加密存放，不能明文落盘
+# DPAPI：WebDAV 密码与 Hello 材料必须绑定当前 Windows 用户加密存放，不能明文落盘
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+# Windows Hello：UserConsentVerifier 需要 WinRT。选 0.62 与 tauri 2.13 依赖树里的
+# windows 版本对齐，避免同一 crate 两个版本各编一遍（编译时间翻倍）。
+windows = { version = "0.62", features = [
+  "Foundation",
+  "Security_Credentials_UI",
+  "Win32_Foundation",
+  "Win32_System_WinRT",
+] }
+# windows 0.62 把 WinRT 异步接口挪到独立 crate：IAsyncOperation 从这里取。
+# windows-core 是 `interface!` 宏展开时引用的路径（::windows_core），必须显式依赖。
+windows-core = "0.62"
+windows-future = "0.3"

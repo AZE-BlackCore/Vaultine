@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react'
 import { api, strengthOf } from '../api'
 import { relTime } from '../format'
 import { readCloseToTray, writeCloseToTray } from '../prefs'
-import type { BackupInfo } from '../types'
+import type { BackupInfo, HelloStatus } from '../types'
 
 interface Props {
   open: boolean
   desktop: boolean
   revision: number | null
+  hello: HelloStatus | null
   onClose: () => void
   onSubmit: (oldPassword: string, newPassword: string) => Promise<void>
   listBackups: () => Promise<BackupInfo[]>
   onRestore: (name: string) => Promise<void>
+  onHelloEnable: (password: string) => Promise<void>
+  onHelloDisable: () => Promise<void>
 }
 
 const STRENGTH_TEXT = ['', '偏弱', '一般', '较强', '很强']
@@ -20,10 +23,13 @@ export default function SettingsModal({
   open,
   desktop,
   revision,
+  hello,
   onClose,
   onSubmit,
   listBackups,
   onRestore,
+  onHelloEnable,
+  onHelloDisable,
 }: Props) {
   const [oldPwd, setOldPwd] = useState('')
   const [newPwd, setNewPwd] = useState('')
@@ -37,6 +43,39 @@ export default function SettingsModal({
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(false)
   const [closeToTray, setCloseToTray] = useState(readCloseToTray())
+
+  /* Hello 开启需要验一次主密码：密钥要重新交给系统保管，不能凭「已经解锁」就同意 */
+  const [helloPwd, setHelloPwd] = useState('')
+  const [helloBusy, setHelloBusy] = useState(false)
+  const [helloErr, setHelloErr] = useState<string | null>(null)
+
+  const doHelloEnable = async () => {
+    if (helloPwd.length === 0 || helloBusy) return
+    setHelloBusy(true)
+    setHelloErr(null)
+    try {
+      await onHelloEnable(helloPwd)
+      setHelloPwd('')
+    } catch (e) {
+      const msg = (e as { message?: string })?.message ?? String(e)
+      setHelloErr(msg)
+    } finally {
+      setHelloBusy(false)
+    }
+  }
+
+  const doHelloDisable = async () => {
+    if (helloBusy) return
+    setHelloBusy(true)
+    setHelloErr(null)
+    try {
+      await onHelloDisable()
+    } catch (e) {
+      setHelloErr(String(e))
+    } finally {
+      setHelloBusy(false)
+    }
+  }
 
   /* 立刻存偏好并推给 Rust：点关闭按钮的是系统，等下次启动才生效就太晚了 */
   const toggleCloseToTray = () => {
@@ -56,6 +95,8 @@ export default function SettingsModal({
     setBusy(false)
     setError(null)
     setConfirmRestore(null)
+    setHelloPwd('')
+    setHelloErr(null)
     setLoadingBackups(true)
     listBackups()
       .then(setBackups)
@@ -234,6 +275,74 @@ export default function SettingsModal({
               </div>
             )}
           </div>
+        </div>
+
+        <div className="set-block set-block-sep">
+          <div className="set-label">
+            <span>Windows Hello 快速解锁</span>
+            <span className="set-rev">
+              {!desktop ? '仅桌面端' : hello?.configured ? '已开启' : hello?.available ? '未开启' : '不可用'}
+            </span>
+          </div>
+          <p className="set-hint">
+            {desktop
+              ? (hello?.detail ?? '正在读取 Windows Hello 状态…')
+              : '演示模式没有系统凭据可用'}
+          </p>
+
+          {desktop && hello?.configured && (
+            <>
+              <p className="set-hint">
+                锁屏时用指纹 / 人脸 / PIN 代替主密码。文件密钥由 Windows DPAPI 绑定当前账户加密保存
+                （%APPDATA% 下的 <b>hello.secret</b>）；更换主密码后这份材料自动失效，需要重新开启。
+              </p>
+              <div className="set-actions">
+                <button className="set-cancel" disabled={helloBusy} onClick={() => void doHelloDisable()}>
+                  {helloBusy ? '处理中…' : '关闭 Hello 解锁'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {desktop && hello && !hello.configured && hello.available && (
+            <>
+              <div className="set-row">
+                <span className="k">主密码</span>
+                <div className="pw-wrap">
+                  <input
+                    type="password"
+                    placeholder="验证身份后再交给系统保管"
+                    autoComplete="off"
+                    value={helloPwd}
+                    disabled={helloBusy}
+                    onChange={(e) => setHelloPwd(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void doHelloEnable()
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="set-actions">
+                <button
+                  className="lock-btn"
+                  style={{ flex: 1, marginTop: 0 }}
+                  disabled={helloBusy || helloPwd.length === 0}
+                  onClick={() => void doHelloEnable()}
+                >
+                  {helloBusy ? '等待 Hello 确认…' : '开启（会弹出指纹 / PIN 确认）'}
+                </button>
+              </div>
+            </>
+          )}
+
+          {helloErr && <div className="set-error">{helloErr}</div>}
+
+          {desktop && (
+            <p className="set-hint" style={{ marginTop: 10 }}>
+              边界说明：Hello 挡的是「别人坐到这台电脑前」。能登录这个 Windows 账户并运行程序的人，
+              可以直接解开 DPAPI——所以它不替代主密码，设备丢失时请确保 Windows 账户本身有强口令。
+            </p>
+          )}
         </div>
 
         <div className="set-block set-block-sep">

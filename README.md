@@ -21,6 +21,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 托盘常驻 | 关闭窗口默认收进托盘（可改成直接退出），托盘菜单：显示窗口 / 锁定保险库 / 退出 |
 | 浏览器插件（Chromium） | 在登录页一键填充；新登录可存回保险库（须桌面端确认）；注册页可生成强密码并填入。密码只在本机流转，见「五、浏览器插件」 |
 | WebDAV 同步 | 整份加密文件与远端对比后上传 / 下载，冲突时让你选方向而不是替你决定。只传密文，见「六、WebDAV 同步」 |
+| Windows Hello 解锁 | 默认关闭；在主密码校验通过后于安全设置里开启，之后锁屏可改用指纹 / 人脸 / PIN。文件密钥由 DPAPI 绑定当前 Windows 账户存放，见「七、数据与安全模型」 |
 | 桌面交互 | 无边框窗口、自绘标题栏、列表 / 详情双栏；≤860px 自动切移动布局 |
 | 纯浏览器演示 | `npm run dev` 下不依赖 Rust，用内存 mock 走通全部界面（标注「演示模式」） |
 
@@ -32,15 +33,15 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 模块 | 状态 |
 |---|---|
 | `crates/vault_crypto`（Argon2id 派生 + ChaCha20-Poly1305 AEAD + 内存零化） | ✅ 已实现，6 个单测 |
-| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码、网址匹配） | ✅ 已实现，43 个单测 |
-| `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，5 个单测 |
+| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码、网址匹配、密码生成） | ✅ 已实现，53 个单测 |
+| `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，6 个单测 |
 | `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度） | ✅ 已实现，21 个单测 + 26 项端到端实测 |
-| Tauri IPC 命令层（25 个命令，含 `clipboard::copy_secret` 与 5 个同步命令） | ✅ 已实现 |
+| Tauri IPC 命令层（29 个命令，含 `clipboard::copy_secret`、5 个同步命令与 4 个 Hello 命令） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
 | 浏览器扩展 `extension/`（MV3，Chromium，0.3.0） | ✅ 代码完成；手动填充、生成密码已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
-| 构建（debug + release）与 85 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| 构建（debug + release）与 86 + 6 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
-| S3 / 对象存储、定时自动同步、Windows Hello、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
+| S3 / 对象存储、定时自动同步、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
 ## 三、目录结构
 
@@ -301,6 +302,16 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
   不写进 `sync.json`，也不回传前端。
 - 下载覆盖本地库前先把旧文件整份写进 `history\`；远端内容不是合法保险库（头部校验失败）直接拒绝，
   本地文件字节不变。
+- Windows Hello 解锁（默认关闭）：开启时先用主密码校验身份，再用系统对话框（**绑定本窗口的 HWND**）
+  做一次验证，然后把**文件密钥**用 DPAPI 加密存 `hello.secret`（绑定当前 Windows 用户 + `icacls` 收权限）。
+  解锁时先验人、再解材料；材料里记着建立时的 `salt` 与库路径，改主密码 / 换库文件都会让它失效
+  （返回 `stale`，提示用主密码解锁后重新开启）。**不重新跑 Argon2**，KDF 参数一点没降。
+  边界：DPAPI 绑定的是 Windows 账户，不是这次登录会话，同账户进程可绕过 Hello 直接解密——所以它是
+  「离座防护」，不是「抗恶意软件」。
+
+![锁屏：使用 Windows Hello 解锁](docs/screenshots/hello-lockscreen.png)
+
+![安全设置：Windows Hello 快速解锁](docs/screenshots/hello-settings.png)
 
 防什么、不防什么写得很直白，见 [安全审计记录](docs/04-安全审计.md) 第五节；那里也列了仅剩的两项遗留
 （exe 未数字签名、管理员权限进程可读库文件）与理由。
@@ -308,7 +319,9 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 ## 八、已知限制（0.1.0）
 
 1. 同步只支持 WebDAV 且只有手动触发：没有定时自动同步，也没有条目级合并（冲突只能在两边里选一边）。S3 / 对象存储仍是占位。
-2. Windows Hello / Touch ID 未接入，解锁按钮为禁用态。
+2. Windows Hello 已接入但默认关闭：需先解锁，再在「安全设置 → Windows Hello 快速解锁」里输入主密码开启。
+   它挡的是「别人坐到这台电脑前」，**挡不住**同账户下的恶意软件（后者可以直接调 `CryptUnprotectData` 解开
+   `hello.secret`）；设备丢失且 Windows 账户本身是弱口令时风险会上升。改主密码后材料自动失效，需要重新开启。
 3. 导入只支持 CSV；KeePass `.kdbx` 未实现（要解析 KDBX 4 容器与 AES/Argon2-KDF，属二期）。
    导出的 JSON 是本程序的私有结构，方便迁移，不是通用标准。
 4. 历史版本只保留最近 5 份且只在本机；回滚前没有"预览某版本内容"的能力，只能按版本号与时间判断。

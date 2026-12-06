@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, isDesktop } from './api'
-import type { Entry, EntryPreview, GenOptions, HealthReport, TotpCode, VaultMeta, VaultStatus } from './types'
+import { api, isDesktop, isHelloError } from './api'
+import type { Entry, EntryPreview, GenOptions, HealthReport, HelloStatus, TotpCode, VaultMeta, VaultStatus } from './types'
 import { copyToClipboard } from './format'
 import { readCloseToTray } from './prefs'
 import LockScreen from './components/LockScreen'
@@ -44,6 +44,7 @@ export default function App() {
   const [portabilityOpen, setPortabilityOpen] = useState(false)
   const [bridgeSave, setBridgeSave] = useState<BridgeSaveRequest | null>(null)
   const [toastMsg, setToastMsg] = useState('')
+  const [hello, setHello] = useState<HelloStatus | null>(null)
 
   const toastTimer = useRef<number | null>(null)
   const toast = useCallback((msg: string) => {
@@ -64,6 +65,19 @@ export default function App() {
       .then((s) => setStatus(s))
       .catch((e) => setAuthError(String(e)))
   }, [])
+
+  /* Hello 状态要在锁屏就拿到：按钮显不显示取决于它 */
+  const refreshHello = useCallback(async () => {
+    try {
+      setHello(await api.helloStatus())
+    } catch {
+      setHello(null)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshHello()
+  }, [refreshHello])
 
   /* TOTP 每秒刷新 */
   useEffect(() => {
@@ -115,6 +129,50 @@ export default function App() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleHelloUnlock = async () => {
+    if (busy) return
+    setBusy(true)
+    setAuthError(null)
+    try {
+      const m = await api.helloUnlock()
+      setMeta(m)
+      setLocked(false)
+      await refresh()
+    } catch (e) {
+      if (isHelloError(e)) {
+        // 取消不算错误：用户自己关掉了系统对话框
+        if (e.code === 'cancelled') {
+          setAuthError(null)
+        } else if (e.code === 'stale') {
+          // 材料失效（改过主密码 / 换过库）：按钮要一起收掉，否则用户会一直点
+          setAuthError(`${e.message}`)
+          void refreshHello()
+        } else if (e.code === 'not_enabled') {
+          setAuthError('Windows Hello 解锁未开启，请用主密码解锁后在安全设置里开启')
+          void refreshHello()
+        } else {
+          setAuthError(e.message)
+        }
+      } else {
+        setAuthError(String(e))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const helloEnable = async (password: string) => {
+    await api.helloEnable(password)
+    await refreshHello()
+    toast('已开启 Windows Hello 解锁')
+  }
+
+  const helloDisable = async () => {
+    await api.helloDisable()
+    await refreshHello()
+    toast('已关闭 Windows Hello 解锁')
   }
 
   const handleCreate = async (password: string) => {
@@ -407,7 +465,15 @@ export default function App() {
     const s = await api.status()
     setStatus(s)
     if (s.meta) setMeta(s.meta)
-    toast('主密码已更换 · 旧密码即刻失效')
+    // 换密码会换 salt 与文件密钥，Hello 材料从这一刻起必然解不开：
+    // 直接删掉并说明，别让用户下次解锁时撞一句「材料失效」再自己找设置
+    if (hello?.configured) {
+      await api.helloDisable()
+      await refreshHello()
+      toast('主密码已更换 · Windows Hello 需重新开启')
+    } else {
+      toast('主密码已更换 · 旧密码即刻失效')
+    }
   }
 
   const listBackups = useCallback(() => api.listBackups(), [])
@@ -416,6 +482,8 @@ export default function App() {
   const restoreBackup = async (name: string) => {
     await api.restoreBackup(name)
     await lockApp()
+    // 回滚后的文件 salt 很可能和当前 Hello 材料不一致，保险起见重新读一次状态
+    void refreshHello()
     toast('已回滚到历史版本 · 请用对应主密码重新解锁')
   }
 
@@ -477,7 +545,10 @@ export default function App() {
             onQuery={setQuery}
             onNew={newEntry}
             onGen={() => setGenOpen(true)}
-            onSettings={() => setSettingsOpen(true)}
+            onSettings={() => {
+              setSettingsOpen(true)
+              void refreshHello()
+            }}
             onPortability={() => setPortabilityOpen(true)}
             desktop={isDesktop}
           />
@@ -538,6 +609,9 @@ export default function App() {
           onSubmit={changePassword}
           listBackups={listBackups}
           onRestore={restoreBackup}
+          hello={hello}
+          onHelloEnable={helloEnable}
+          onHelloDisable={helloDisable}
         />
       )}
 
@@ -560,7 +634,9 @@ export default function App() {
           vaultPath={status?.path ?? 'personal.vault'}
           busy={busy || !status}
           error={authError}
+          helloReady={!!status?.exists && !!hello?.configured && !!hello?.available}
           onUnlock={handleUnlock}
+          onHelloUnlock={handleHelloUnlock}
           onCreate={handleCreate}
         />
       )}

@@ -17,6 +17,7 @@ use vault_sync::{
     SyncFile, SyncProgress, WebDav,
 };
 
+use crate::dpapi::{dpapi_protect, dpapi_unprotect};
 use crate::AppState;
 
 /// 同一时刻只允许一个同步在跑：两个同步线程互相覆盖，最后写谁赢全看调度。
@@ -59,78 +60,6 @@ pub enum Direction {
     Auto,
     Upload,
     Download,
-}
-
-// ---------------------------------------------------------------- DPAPI
-
-#[cfg(windows)]
-fn dpapi_protect(plain: &[u8]) -> Result<Vec<u8>, String> {
-    use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Cryptography::{
-        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
-    };
-    unsafe {
-        let mut input = CRYPT_INTEGER_BLOB {
-            cbData: plain.len() as u32,
-            pbData: plain.as_ptr() as *mut u8,
-        };
-        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-        let ok = CryptProtectData(
-            &mut input,
-            std::ptr::null(),
-            std::ptr::null(),
-            std::ptr::null(),
-            std::ptr::null(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out,
-        );
-        if ok == 0 {
-            return Err(format!("DPAPI 加密失败：{}", std::io::Error::last_os_error()));
-        }
-        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(out.pbData as *mut core::ffi::c_void);
-        Ok(bytes)
-    }
-}
-
-#[cfg(windows)]
-fn dpapi_unprotect(cipher: &[u8]) -> Result<Vec<u8>, String> {
-    use windows_sys::Win32::Foundation::LocalFree;
-    use windows_sys::Win32::Security::Cryptography::{
-        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
-    };
-    unsafe {
-        let mut input = CRYPT_INTEGER_BLOB {
-            cbData: cipher.len() as u32,
-            pbData: cipher.as_ptr() as *mut u8,
-        };
-        let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-        let ok = CryptUnprotectData(
-            &mut input,
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            std::ptr::null(),
-            std::ptr::null(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out,
-        );
-        if ok == 0 {
-            return Err("DPAPI 解密失败（换过 Windows 账号或配置文件被拷到别的机器）".into());
-        }
-        let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
-        LocalFree(out.pbData as *mut core::ffi::c_void);
-        Ok(bytes)
-    }
-}
-
-#[cfg(not(windows))]
-fn dpapi_protect(_plain: &[u8]) -> Result<Vec<u8>, String> {
-    Err("当前平台不支持 DPAPI".into())
-}
-
-#[cfg(not(windows))]
-fn dpapi_unprotect(_cipher: &[u8]) -> Result<Vec<u8>, String> {
-    Err("当前平台不支持 DPAPI".into())
 }
 
 fn save_password(data_dir: &Path, password: &str) -> Result<(), String> {

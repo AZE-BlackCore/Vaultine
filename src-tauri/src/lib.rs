@@ -12,8 +12,10 @@ use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta
 
 mod single_instance;
 mod bridge;
-mod sync;
 mod clipboard;
+mod dpapi;
+mod hello;
+mod sync;
 mod tray;
 
 /// 主密码错误节流：连续失败 3 次后开始指数退避，挡住脚本化的在线猜测。
@@ -45,7 +47,7 @@ impl Throttle {
         }
     }
 
-    fn reset(&mut self) {
+    pub(crate) fn reset(&mut self) {
         self.failures = 0;
         self.blocked_until = None;
     }
@@ -415,7 +417,11 @@ pub fn run() {
             sync::sync_test,
             sync::sync_now,
             sync::sync_disconnect,
-            clipboard::copy_secret
+            clipboard::copy_secret,
+            hello::hello_status,
+            hello::hello_enable,
+            hello::hello_disable,
+            hello::hello_unlock
         ])
         .run(tauri::generate_context!())
         .expect("Vaultine 启动失败");

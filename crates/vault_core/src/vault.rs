@@ -167,6 +167,37 @@ impl Vault {
         self.payload = None;
     }
 
+    /// 用已派生的文件密钥直接打开（Windows Hello 快速解锁用）。
+    ///
+    /// 不走 Argon2——这正是它的意义：Hello 已经做过身份确认，密钥由 DPAPI 保管。
+    /// 密钥不对会 AEAD 解密失败，所以「材料属于别的库」不会静默打开一份空库。
+    pub fn open_with_key(path: impl AsRef<Path>, key: &[u8; 32]) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        if !path.is_file() {
+            return Err(VaultError::NotFound(path.display().to_string()));
+        }
+        let raw = fs::read(&path)?;
+        let (header, header_bytes, cipher) = parse_file(&raw)?;
+        let plain = decrypt(key, &header_bytes, &cipher).map_err(|_| VaultError::WrongPassword)?;
+        let payload: Payload = serde_json::from_slice(&plain)?;
+        Ok(Self { path, header, header_bytes, key: Some(LockedKey::new(*key)), payload: Some(payload) })
+    }
+
+    /// 取一份文件密钥的拷贝。**只给 Windows Hello 材料写入用**：
+    /// 其余路径一律走主密码派生，不要让这个接口变成「随便拿密钥」的入口。
+    pub fn key_copy(&self) -> Result<[u8; 32]> {
+        match self.key.as_ref() {
+            Some(k) => Ok(*k.as_bytes()),
+            None => Err(VaultError::Locked),
+        }
+    }
+
+    /// 当前文件头里的 salt（Base64）。Hello 材料靠它判断「材料是否还属于这份文件」：
+    /// 改主密码会换 salt 与密钥，旧材料必须失效。
+    pub fn salt_b64(&self) -> String {
+        self.header.salt.clone()
+    }
+
     pub fn is_unlocked(&self) -> bool {
         self.payload.is_some()
     }
@@ -484,6 +515,32 @@ mod tests {
         assert!(!v.is_unlocked() == false);
         v.lock();
         assert!(!v.is_unlocked());
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn open_with_key_roundtrip_and_wrong_key_rejected() {
+        let path = tmp_path("hello-key");
+        Vault::create(&path, "master-pass-1").unwrap();
+
+        // 模拟 Hello 材料：从文件头拿 salt + kdf 自己派生出文件密钥
+        let header = read_header(&path).unwrap();
+        let salt: [u8; SALT_LEN] = B64.decode(&header.salt).unwrap().try_into().unwrap();
+        let key = derive_key("master-pass-1", &salt, &header.kdf).unwrap();
+
+        let v = Vault::open_with_key(&path, &key).unwrap();
+        assert!(v.is_unlocked());
+        assert_eq!(v.salt_b64(), header.salt);
+        assert_eq!(v.key_copy().unwrap(), *key);
+
+        // 密钥不对：必须解密失败，而不是打开一个空库
+        let bad = [7u8; 32];
+        assert!(matches!(Vault::open_with_key(&path, &bad), Err(VaultError::WrongPassword)));
+
+        // 未解锁时取密钥要报 Locked，而不是零值
+        let locked = Vault::open(&path).unwrap();
+        assert!(matches!(locked.key_copy(), Err(VaultError::Locked)));
+
         let _ = fs::remove_file(&path);
     }
 
