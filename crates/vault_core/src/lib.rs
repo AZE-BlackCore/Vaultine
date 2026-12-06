@@ -4,6 +4,7 @@
 
 pub mod backup;
 pub mod model;
+pub mod portable;
 pub mod secret;
 pub mod totp;
 pub mod vault;

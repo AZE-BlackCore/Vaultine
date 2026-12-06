@@ -11,6 +11,7 @@ import HealthView from './components/HealthView'
 import SyncView from './components/SyncView'
 import GenModal from './components/GenModal'
 import SettingsModal from './components/SettingsModal'
+import PortabilityModal from './components/PortabilityModal'
 import WindowControls from './components/WindowControls'
 
 type View = 'vault' | 'health' | 'sync'
@@ -37,6 +38,7 @@ export default function App() {
 
   const [genOpen, setGenOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [portabilityOpen, setPortabilityOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
   const toastTimer = useRef<number | null>(null)
@@ -89,6 +91,7 @@ export default function App() {
       if (e.key === 'Escape') {
         setGenOpen(false)
         setSettingsOpen(false)
+        setPortabilityOpen(false)
       }
     }
     window.addEventListener('keydown', handler)
@@ -140,6 +143,7 @@ export default function App() {
     setTag(null)
     setQuery('')
     setSettingsOpen(false)
+    setPortabilityOpen(false)
     try {
       await navigator.clipboard.writeText('')
     } catch {
@@ -351,6 +355,7 @@ export default function App() {
             onNew={newEntry}
             onGen={() => setGenOpen(true)}
             onSettings={() => setSettingsOpen(true)}
+            onPortability={() => setPortabilityOpen(true)}
             desktop={isDesktop}
           />
 
@@ -410,6 +415,17 @@ export default function App() {
           onSubmit={changePassword}
           listBackups={listBackups}
           onRestore={restoreBackup}
+        />
+      )}
+
+      {portabilityOpen && (
+        <PortabilityModal
+          open={portabilityOpen}
+          desktop={isDesktop}
+          count={entries.length}
+          onClose={() => setPortabilityOpen(false)}
+          onToast={toast}
+          onImported={refresh}
         />
       )}
 

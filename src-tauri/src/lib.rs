@@ -276,16 +276,88 @@ fn generate_password(length: usize, upper: bool, lower: bool, digits: bool, symb
     Ok(out)
 }
 
+/// 导出为 CSV / JSON 文件。`include_secrets=false` 时密码与 TOTP 密钥不落盘。
+///
+/// 路径由前端文件对话框给出（用户在系统对话框里自己选），后端不猜路径。
+#[tauri::command(rename_all = "snake_case")]
+fn export_entries(
+    state: State<'_, AppState>,
+    format: String,
+    include_secrets: bool,
+    path: String,
+) -> Result<usize, String> {
+    let guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_ref().ok_or("保险库未解锁")?;
+    let entries = vault.entries().map_err(err)?;
+    let text = match format.as_str() {
+        "csv" => vault_core::portable::to_csv(entries, include_secrets),
+        "json" => vault_core::portable::to_json(entries, include_secrets).map_err(err)?,
+        other => return Err(format!("不支持的导出格式：{other}")),
+    };
+    // 导出文件含明文，写完立刻收紧权限：Windows 上等价于「仅当前用户可读写」
+    std::fs::write(&path, text).map_err(err)?;
+    restrict_file_acl(&path);
+    Ok(entries.len())
+}
+
+/// 把导出文件权限收紧到只有当前用户。
+///
+/// Windows 用 icacls 去掉继承并只授当前用户；失败不影响导出结果（只打日志），
+/// 因为导出本身已经是用户显式选择的行为。
+fn restrict_file_acl(path: &str) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let user = std::env::var("USERNAME").unwrap_or_default();
+        if user.is_empty() {
+            return;
+        }
+        let status = std::process::Command::new("icacls")
+            .arg(path)
+            .arg("/inheritance:r")
+            .arg("/grant:r")
+            .arg(format!("{user}:F"))
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW：别闪黑框
+            .status();
+        if let Err(e) = status {
+            eprintln!("收紧导出文件权限失败（不影响导出）：{e}");
+        }
+    }
+}
+
+/// 从 CSV 导入条目。返回 `(新增, 因重复跳过)`。
+#[tauri::command(rename_all = "snake_case")]
+fn import_csv(state: State<'_, AppState>, path: String) -> Result<(usize, usize), String> {
+    if !std::path::Path::new(&path).exists() {
+        return Err(format!("找不到文件：{path}"));
+    }
+    let meta = std::fs::metadata(&path).map_err(err)?;
+    if meta.len() > 8 * 1024 * 1024 {
+        return Err("文件超过 8 MB，先确认它确实是密码表 CSV".into());
+    }
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| format!("读取失败（CSV 需要 UTF-8 编码）：{e}"))?;
+    let entries = vault_core::portable::parse_csv(&text).map_err(err)?;
+    let mut guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_mut().ok_or("保险库未解锁")?;
+    vault.import_entries(entries).map_err(err)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 必须最先做：第二个实例直接退出，避免两份内存状态互相覆盖
     single_instance::ensure_single_instance();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
-            let vault_path = data_dir.join("vaults").join(vault_core::DEFAULT_VAULT_FILE);
+            // 调试/测试可以指到别的文件，避免拿真实保险库做实验（界面上不暴露这个开关）
+            let vault_path = match std::env::var("VAULTINE_VAULT_PATH") {
+                Ok(p) if !p.trim().is_empty() => PathBuf::from(p),
+                _ => data_dir.join("vaults").join(vault_core::DEFAULT_VAULT_FILE),
+            };
             if let Some(parent) = vault_path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
@@ -325,6 +397,8 @@ pub fn run() {
             change_password,
             list_backups,
             restore_backup,
+            export_entries,
+            import_csv,
             generate_password,
             clipboard::copy_secret
         ])

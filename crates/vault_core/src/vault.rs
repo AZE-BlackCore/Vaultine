@@ -239,6 +239,40 @@ impl Vault {
         Ok(entry.id.clone())
     }
 
+    /// 批量导入：一次保存，而不是每条触发一次加密落盘。
+    ///
+    /// 判重口径是「标题 + 用户名」全等——重复导入同一份 CSV 不会翻倍。
+    /// 返回 `(新增条数, 因重复跳过条数)`。
+    pub fn import_entries(&mut self, incoming: Vec<Entry>) -> Result<(usize, usize)> {
+        let now = now_secs();
+        let (added, skipped) = {
+            let payload = self.payload.as_mut().ok_or(VaultError::Locked)?;
+            let mut added = 0usize;
+            let mut skipped = 0usize;
+            for mut e in incoming {
+                if payload
+                    .entries
+                    .iter()
+                    .any(|x| x.title == e.title && x.username == e.username)
+                {
+                    skipped += 1;
+                    continue;
+                }
+                e.id = uuid::Uuid::new_v4().to_string();
+                e.created_at = now;
+                e.updated_at = now;
+                e.revision = 1;
+                payload.entries.push(e);
+                added += 1;
+            }
+            (added, skipped)
+        };
+        if added > 0 {
+            self.save_with_summary(format!("导入 {added} 条条目"))?;
+        }
+        Ok((added, skipped))
+    }
+
     pub fn remove(&mut self, id: &str) -> Result<()> {
         let payload = self.payload.as_mut().ok_or(VaultError::Locked)?;
         let before = payload.entries.len();

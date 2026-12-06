@@ -374,6 +374,21 @@ export const api = {
   },
 
   /**
+   * 导出到用户选定的路径，返回导出条数。
+   * `includeSecrets=false` 时后端不会把密码与 TOTP 写进文件。
+   */
+  async exportEntries(format: 'csv' | 'json', includeSecrets: boolean, path: string): Promise<number> {
+    if (!isDesktop) throw new Error('演示模式不支持导出')
+    return invoke<number>('export_entries', { format, include_secrets: includeSecrets, path })
+  },
+
+  /** 从 CSV 导入，返回 `[新增条数, 因重复跳过条数]` */
+  async importCsv(path: string): Promise<[number, number]> {
+    if (!isDesktop) throw new Error('演示模式不支持导入')
+    return invoke<[number, number]>('import_csv', { path })
+  },
+
+  /**
    * 敏感文本复制：写入与到期清除都在 Rust 侧完成，清除前比对内容，
    * 不会像 WebView 那样「读不到就无条件清空」而误伤用户后来复制的内容。
    */

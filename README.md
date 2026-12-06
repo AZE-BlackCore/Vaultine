@@ -17,6 +17,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 健康检查 | 统计弱密码、重复密码、长期未改、缺 TOTP 的条目 |
 | 更换主密码 | 顶栏齿轮 → 安全设置；旧密码必须校验（锁定态、解锁态都一样），换完旧密码即刻失效 |
 | 历史版本回滚 | 每次保存前把上一版整份留进 `history/`（最多 5 份），可在安全设置里一键退回 |
+| 导入 / 导出 | 导出 CSV / JSON（默认不含密码，含密码须显式开关）；导入常见中英文表头的 CSV，按「标题 + 账号」判重 |
 | 桌面交互 | 无边框窗口、自绘标题栏、列表 / 详情双栏；≤860px 自动切移动布局 |
 | 纯浏览器演示 | `npm run dev` 下不依赖 Rust，用内存 mock 走通全部界面（标注「演示模式」） |
 
@@ -28,25 +29,25 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 模块 | 状态 |
 |---|---|
 | `crates/vault_crypto`（Argon2id 派生 + ChaCha20-Poly1305 AEAD + 内存零化） | ✅ 已实现，6 个单测 |
-| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP） | ✅ 已实现，24 个单测 |
-| Tauri IPC 命令层（16 个命令） | ✅ 已实现 |
-| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置） | ✅ 已实现，桌面与移动布局 |
-| 构建（debug + release）与 30 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码） | ✅ 已实现，30 个单测 |
+| Tauri IPC 命令层（18 个命令） | ✅ 已实现 |
+| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出） | ✅ 已实现，桌面与移动布局 |
+| 构建（debug + release）与 36 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
-| 云端同步（WebDAV / S3）、Windows Hello、浏览器扩展 | ⏳ 二期，界面已占位 |
+| 云端同步（WebDAV / S3）、Windows Hello、浏览器扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
 ## 三、目录结构
 
 ```text
 23-Vaultine/
 ├── src/                     # React 前端（Vite）
-│   ├── components/          # LockScreen / Sidebar / DetailPanel / HealthView / SettingsModal …
+│   ├── components/          # LockScreen / Sidebar / DetailPanel / HealthView / SettingsModal / PortabilityModal …
 │   ├── api.ts               # IPC 封装（浏览器下退化为内存 mock）
 │   ├── format.ts            # 时间格式化、强度展示、剪贴板封装
 │   ├── styles.css           # 设计样式（含 860px 移动端断点）
 │   └── App.tsx              # 状态编排
 ├── src-tauri/               # Tauri 应用与 IPC 命令
-│   ├── src/lib.rs           # 15 个业务命令 + 注册 clipboard::copy_secret
+│   ├── src/lib.rs           # 17 个业务命令 + 注册 clipboard::copy_secret
 │   ├── src/single_instance.rs  # 命名互斥体单实例 + 窗口唤起
 │   ├── src/clipboard.rs     # 敏感文本剪贴板（写入 / 比对 / 到期清除）
 │   └── tauri.conf.json      # 窗口、CSP、打包配置
@@ -148,8 +149,13 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
   历史版本（整份加密文件，回滚只需替换文件，不重新加密）。
 - 更换主密码时**旧密码必校验**，锁定态与解锁态都一样：只有当前已经能用新密钥打开文件，才允许换。
   换完立即用新密钥整体重加密落盘，旧密码当场失效。
+- 导出**默认不含密码与 TOTP**：CSV / JSON 都能导，含密码必须手动打开开关，打开即出现明文警告；
+  导出后自动 `icacls /inheritance:r` 去掉从父目录继承的 `Everyone` 读权限（挡不住管理员，但挡住同机其他用户）。
+- 导入只认 CSV，限 8MB / 20000 行、强制 UTF-8；表头里找不到标题与密码列直接拒绝，不做「猜着导入」；
+  判重按「标题 + 账号」全等，导入永不覆盖既有条目。
 - CSP 收紧到 `default-src 'self'`（另禁 `object-src` / `base-uri` / `frame-ancestors` / `form-action`），
-  能力集只开 `core:default`，不开放文件系统与 shell 插件。
+  能力集只开 `core:default`、窗口控制与文件选择对话框（`dialog:allow-open` / `dialog:allow-save`），
+  不开放文件系统与 shell 插件——读写导出文件的动作全部在 Rust 侧完成。
 
 防什么、不防什么写得很直白，见 [安全审计记录](docs/04-安全审计.md) 第五节；那里也列了仅剩的两项遗留
 （exe 未数字签名、管理员权限进程可读库文件）与理由。
@@ -158,7 +164,8 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 
 1. 云端同步（WebDAV / S3）仅界面占位，未实现传输与冲突合并。
 2. Windows Hello / Touch ID 未接入，解锁按钮为禁用态。
-3. 导入 KeePass `.kdbx`、导出功能未实现。
+3. 导入只支持 CSV；KeePass `.kdbx` 未实现（要解析 KDBX 4 容器与 AES/Argon2-KDF，属二期）。
+   导出的 JSON 是本程序的私有结构，方便迁移，不是通用标准。
 4. 历史版本只保留最近 5 份且只在本机；回滚前没有"预览某版本内容"的能力，只能按版本号与时间判断。
 5. 浏览器 `npm run dev` 下为内存 mock（标题栏显示「演示模式」），数据不落盘。
 6. 当前构建基于 GNU 工具链（`x86_64-pc-windows-gnu`）：桌面 exe（debug / release）已实测可启动，NSIS 安装包尚未实测。
@@ -182,6 +189,12 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 
 ![安全设置 · 历史版本](docs/screenshots/settings-history.png)
 
+顶栏的方形箭头图标打开「导入 / 导出」：格式分段按钮 + 「包含密码」开关，打开开关才写明文。
+
+![导入 / 导出 · 默认不含密码](docs/screenshots/portability-panel.png)
+
+![导入 / 导出 · 含密码时的明示警告](docs/screenshots/portability-secret.png)
+
 `docs/screenshots/` 下另有 `window-frameless.png`（解锁页）与 `web-*` 三档浏览器基准图。
 `desktop-running*.png` 是改无边框之前的旧界面，仅作历史对照。
 
@@ -190,4 +203,4 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 - [架构设计](docs/01-架构设计.md) — 三层划分、状态机、命令清单
 - [Vault 文件格式规范](docs/02-Vault文件格式规范.md) — `VLTN` 头、密文布局、版本演进
 - [构建与验证记录（0.1.0）](docs/03-构建与验证记录.md) — 命令、踩坑、每次加固的实测记录
-- [安全审计记录（0.1.0）](docs/04-安全审计.md) — 15 项修复、威胁模型边界、依赖扫描结论
+- [安全审计记录（0.1.0）](docs/04-安全审计.md) — 16 项修复、威胁模型边界、依赖扫描结论
