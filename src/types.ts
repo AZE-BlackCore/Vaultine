@@ -88,3 +88,44 @@ export interface BackupInfo {
   updated_at: number
   size: number
 }
+/** 远端文件在服务器上的可见信息（只有 PROPFIND 能拿到的字段） */
+export interface RemoteStamp {
+  etag: string | null
+  len: number
+  modified: string | null
+}
+
+export interface SyncStatus {
+  configured: boolean
+  enabled: boolean
+  base_url: string
+  username: string
+  remote_path: string
+  allow_insecure: boolean
+  https: boolean
+  has_password: boolean
+  last_synced_at: number | null
+  last_error: string | null
+  local_revision: number | null
+  last_sync_remote: RemoteStamp | null
+}
+
+export type SyncAction = 'uploaded' | 'downloaded' | 'up_to_date' | 'conflict'
+
+export interface SyncOutcome {
+  action: SyncAction
+  reason: string
+  remote_revision: number | null
+  remote_device: string | null
+  at: number
+}
+
+export interface SyncConfigInput {
+  enabled: boolean
+  base_url: string
+  username: string
+  remote_path: string
+  allow_insecure: boolean
+  /** `null` 表示沿用已保存的密码；`''` 表示清除 */
+  password: string | null
+}

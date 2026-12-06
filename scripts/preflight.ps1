@@ -112,7 +112,7 @@ if ($SkipTests) {
     $env:CARGO_TARGET_DIR = "$root\build-test\target"
     Push-Location -LiteralPath "$root\src-tauri"
     try {
-        $testOut = & $cargo test -p vault_crypto -p vault_core 2>&1
+        $testOut = & $cargo test -p vault_crypto -p vault_core -p vault_bridge -p vault_sync 2>&1
         $code = $LASTEXITCODE
         # 汇总形如 "test result: ok. 26 passed; 0 failed"
         $summary = ($testOut | Select-String 'test result:' | ForEach-Object { $_.Line.Trim() }) -join ' | '

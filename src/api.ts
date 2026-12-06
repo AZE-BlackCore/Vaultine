@@ -11,6 +11,9 @@ import type {
   EntryPreview,
   GenOptions,
   HealthReport,
+  SyncConfigInput,
+  SyncOutcome,
+  SyncStatus,
   TotpCode,
   VaultMeta,
   VaultStatus,
@@ -416,7 +419,34 @@ export const api = {
     }
   },
 
-  /**
+  /* ---------------------------------------------------------------- 同步 */
+
+  async syncStatus(): Promise<SyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<SyncStatus>('sync_status')
+  },
+
+  /** 保存配置。密码为 `null` 时沿用已存的那个，为 `''` 时清除。 */
+  async syncSaveConfig(config: SyncConfigInput): Promise<SyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<SyncStatus>('sync_save_config', { config })
+  },
+
+  /** 只测连通性，不保存。返回一句可展示的成功文案。 */
+  async syncTest(config: SyncConfigInput): Promise<string> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<string>('sync_test', { config })
+  },
+
+  async syncNow(direction: 'auto' | 'upload' | 'download' = 'auto'): Promise<SyncOutcome> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<SyncOutcome>('sync_now', { direction })
+  },
+
+  async syncDisconnect(): Promise<SyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<SyncStatus>('sync_disconnect')
+  },  /**
    * 敏感文本复制：写入与到期清除都在 Rust 侧完成，清除前比对内容，
    * 不会像 WebView 那样「读不到就无条件清空」而误伤用户后来复制的内容。
    */

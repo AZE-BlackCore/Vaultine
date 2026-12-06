@@ -31,7 +31,13 @@ vault_core = { path = "../crates/vault_core" }
 vault_crypto = { path = "../crates/vault_crypto" }
 # 浏览器桥的协议定义与 bridge 侧共用，避免两边各写一份「字段名一致」的约定
 vault_bridge = { path = "../crates/vault_bridge" }
+# 同步：整份加密文件的 WebDAV 往返，网络与决策都在这个 crate 里，主进程只做落地
+vault_sync = { path = "../crates/vault_sync" }
 # 主进程侧的命名管道监听；与 bridge 用同一个实现，保证 Windows 上管道名语义一致
 interprocess = "2"
 uuid = { version = "1", features = ["v4"] }
 
+
+# DPAPI：WebDAV 密码必须绑定当前 Windows 用户加密存放，不能明文落盘
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

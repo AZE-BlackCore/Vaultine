@@ -20,6 +20,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 导入 / 导出 | 导出 CSV / JSON（默认不含密码，含密码须显式开关）；导入常见中英文表头的 CSV，按「标题 + 账号」判重 |
 | 托盘常驻 | 关闭窗口默认收进托盘（可改成直接退出），托盘菜单：显示窗口 / 锁定保险库 / 退出 |
 | 浏览器插件（Chromium） | 在登录页一键填充；新登录可存回保险库（须桌面端确认）。密码只在本机流转，见「五、浏览器插件」 |
+| WebDAV 同步 | 整份加密文件与远端对比后上传 / 下载，冲突时让你选方向而不是替你决定。只传密文，见「六、WebDAV 同步」 |
 | 桌面交互 | 无边框窗口、自绘标题栏、列表 / 详情双栏；≤860px 自动切移动布局 |
 | 纯浏览器演示 | `npm run dev` 下不依赖 Rust，用内存 mock 走通全部界面（标注「演示模式」） |
 
@@ -33,12 +34,13 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | `crates/vault_crypto`（Argon2id 派生 + ChaCha20-Poly1305 AEAD + 内存零化） | ✅ 已实现，6 个单测 |
 | `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码、网址匹配） | ✅ 已实现，43 个单测 |
 | `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，5 个单测 |
-| Tauri IPC 命令层（20 个命令，含 `clipboard::copy_secret`） | ✅ 已实现 |
+| `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度） | ✅ 已实现，21 个单测 + 26 项端到端实测 |
+| Tauri IPC 命令层（25 个命令，含 `clipboard::copy_secret` 与 5 个同步命令） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
 | 浏览器扩展 `extension/`（MV3，Chromium，0.2.0） | ✅ 代码完成；手动填充已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
-| 构建（debug + release）与 54 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| 构建（debug + release）与 75 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
-| 云端同步（WebDAV / S3）、Windows Hello、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
+| S3 / 对象存储、定时自动同步、Windows Hello、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
 ## 三、目录结构
 
@@ -51,7 +53,8 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 │   ├── styles.css           # 设计样式（含 860px 移动端断点）
 │   └── App.tsx              # 状态编排
 ├── src-tauri/               # Tauri 应用与 IPC 命令
-│   ├── src/lib.rs           # 19 个业务命令 + 注册 clipboard::copy_secret
+│   ├── src/lib.rs           # 19 个业务命令 + 5 个同步命令 + 注册 clipboard::copy_secret
+│   ├── src/sync.rs          # WebDAV 同步命令层：DPAPI 凭据、原子写、覆盖后重置内存库
 │   ├── src/bridge.rs        # 浏览器桥：命名管道服务、token 鉴权、origin 二次校验、保存确认队列
 │   ├── src/tray.rs         # 托盘常驻：关闭收进托盘、菜单（显示 / 锁定 / 退出）
 │   ├── src/single_instance.rs  # 命名互斥体单实例 + 窗口唤起
@@ -60,7 +63,8 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 ├── crates/
 │   ├── vault_crypto/        # 纯密码学，无 IO
 │   ├── vault_core/          # 保险库格式与业务模型，不依赖 Tauri
-│   └── vault_bridge/        # Native Messaging 协议 + vaultine-bridge.exe（不依赖 Tauri）
+│   ├── vault_bridge/        # Native Messaging 协议 + vaultine-bridge.exe（不依赖 Tauri）
+│   └── vault_sync/          # WebDAV 客户端 + 同步决策（不依赖 Tauri，可单测）
 ├── extension/               # Chromium 扩展（MV3，原生 ES module，无构建）
 │   ├── manifest.json        # MV3；content.js 常驻（自动填充，默认关）
 │   ├── bridge.js            # 唯一的 native 通道
@@ -71,6 +75,8 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 │   ├── install-native-host.ps1    # 注册 Native Messaging host（Chrome / Edge / Chromium）
 │   ├── uninstall-native-host.ps1  # 撤销注册
 │   ├── bridge-selftest.mjs  # 模拟浏览器，直连 bridge 验证协议
+│   ├── fake-webdav.mjs      # 本地假 WebDAV（PROPFIND/GET/PUT/MKCOL + Basic 认证），用于同步实测
+│   ├── sync-e2e.mjs         # 同步端到端实测：真跑桌面端 + 假 DAV，26 项检查
 │   ├── cdp-eval.mjs         # 对运行中的 WebView2 执行 JS（调试 IPC / 布局）
 │   └── cdp-shot.mjs         # 通过 CDP 截图（须旧版 --headless + --force-device-scale-factor=1）
 ├── docs/                    # 架构、格式规范、构建记录、安全审计、截图
@@ -97,7 +103,7 @@ npm run build        # tsc --noEmit + vite build
 Rust 侧，在项目根执行（`vaultine` 是 workspace 成员）：
 
 ```powershell
-cargo test -p vault_crypto -p vault_core -p vault_bridge   # 单元测试
+cargo test -p vault_crypto -p vault_core -p vault_bridge -p vault_sync   # 单元测试（75 个）
 cargo build -p vaultine --release          # 正式版编译
 cargo build -p vault_bridge --release      # 浏览器桥（须与 vaultine.exe 同目录）
 ```
@@ -222,7 +228,36 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 
 **不做**：自动提交表单、Firefox、Passkey。
 
-## 六、数据与安全模型
+## 六、WebDAV 同步
+
+左侧「同步」→ 填 WebDAV 目录地址、用户名、应用密码 → 保存并启用 → 点「立即同步」。
+坚果云这类服务要单独生成**应用密码**，不要用登录密码。
+
+![WebDAV 同步面板](docs/screenshots/sync-webdav.png)
+
+**上传的就是磁盘上那个 `.vault` 文件的原始字节**：服务端拿到的和你本地完全一样，没有主密码就是一堆随机数据。
+所以不需要信任服务端——它看到的只是密文。
+
+每次同步按三样东西判断该做什么：本地文件指纹（版本号 + 整份文件 SHA-256）、远端指纹（ETag / 长度 /
+修改时间）、上次同步记录。结论只有四种：
+
+- 只有本地变了 → 上传
+- 只有远端变了 → 下载（覆盖前把旧库写进 `history/`）
+- 都没变 → 什么都不做
+- 两边都变了，或者远端已有库但本地从没同步过 → **停下来让你选方向**，不自动覆盖
+
+不做条目级合并是有意的：条目级归并遇到「本地删了、远端还在」会把删掉的密码复活，要判对就得给每条
+记录墓碑和时钟。整份替换 + 让用户选一边，代价是多点一步，好处是不会静默丢条目。
+
+**凭据**用 Windows DPAPI 加密存在 `%APPDATA%\io.vaultine.desktop\sync\sync.secret`，绑定当前用户；
+换 Windows 账号或把配置拷到别的机器都解不开。密码不回传前端，界面只知道「有没有存过」。
+
+`http://` 地址默认被拒，必须显式勾选「允许明文 HTTP」（内网自建 DAV 常见），界面同时标黄提示。
+「断开」只删本机配置，**不会删远端文件**。
+
+**不做**：定时自动同步、条目级合并、S3 / 对象存储、删除远端。
+
+## 七、数据与安全模型
 
 - 主密码从不落盘；`Argon2id(m=64MiB, t=3, p=4) + salt` 派生出 32 字节文件密钥。
 - 文件 = 明文头（KDF 参数 / salt / revision）+ `ChaCha20-Poly1305` 密文；**头部整体作为 AAD**，
@@ -252,13 +287,18 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 - CSP 收紧到 `default-src 'self'`（另禁 `object-src` / `base-uri` / `frame-ancestors` / `form-action`），
   能力集只开 `core:default`、窗口控制与文件选择对话框（`dialog:allow-open` / `dialog:allow-save`），
   不开放文件系统与 shell 插件——读写导出文件的动作全部在 Rust 侧完成。
+- WebDAV 同步**只上传密文**：上行是把磁盘上的 `.vault` 原始字节 PUT 出去，下行原样落盘，中间不解密，
+  因此服务端不可信也不影响机密性。同步凭据用 Windows DPAPI 加密存本机 `sync\sync.secret`（绑定当前用户），
+  不写进 `sync.json`，也不回传前端。
+- 下载覆盖本地库前先把旧文件整份写进 `history\`；远端内容不是合法保险库（头部校验失败）直接拒绝，
+  本地文件字节不变。
 
 防什么、不防什么写得很直白，见 [安全审计记录](docs/04-安全审计.md) 第五节；那里也列了仅剩的两项遗留
 （exe 未数字签名、管理员权限进程可读库文件）与理由。
 
-## 七、已知限制（0.1.0）
+## 八、已知限制（0.1.0）
 
-1. 云端同步（WebDAV / S3）仅界面占位，未实现传输与冲突合并。
+1. 同步只支持 WebDAV 且只有手动触发：没有定时自动同步，也没有条目级合并（冲突只能在两边里选一边）。S3 / 对象存储仍是占位。
 2. Windows Hello / Touch ID 未接入，解锁按钮为禁用态。
 3. 导入只支持 CSV；KeePass `.kdbx` 未实现（要解析 KDBX 4 容器与 AES/Argon2-KDF，属二期）。
    导出的 JSON 是本程序的私有结构，方便迁移，不是通用标准。
@@ -282,8 +322,14 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
     `install-native-host.ps1 -ExtensionId <新ID>`，否则扩展会报「连不上桌面端」。
 13. 按站点开启自动填充后，该站点一旦被 XSS 或第三方脚本污染，密码填进页面的那一刻就能被读到——这是自动填充本身的代价，不是实现缺陷。缓解手段是「默认关 + 按站点开 + 只填顶层 + 精确唯一才填」。
     同时 host_permissions 让扩展具备读取所有页面 DOM 的权限，chrome://extensions 里会显示「读取和更改您在所访问网站上的所有数据」。
+14. 同步服务端要支持 `PROPFIND`（depth 0）、`GET`、`PUT`、`MKCOL` 这四个方法。只给文件浏览、不给写权限的
+    网盘无法使用；返回里既无 `ETag` 也无 `Last-Modified` 的服务端会让每次同步都按「远端变了」处理，
+    表现为频繁触发下载确认——功能可用，但体验差。
+15. 同步凭据用 DPAPI 绑定当前 Windows 用户，换机器或换账号后要重新填一次应用密码；
+    `sync.json` 里的地址与远端文件名会随之迁移，密码不会。
+16. 同步没有后台任务：只在点「立即同步」时联网，关掉应用就不会同步。
 
-## 八、界面
+## 九、界面
 
 无边框窗口，标题栏只有一层：品牌名 / 状态徽标 / 自绘的最小化、最大化、关闭。
 
@@ -308,14 +354,19 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 
 ![导入 / 导出 · 含密码时的明示警告](docs/screenshots/portability-secret.png)
 
+左侧「同步」是 WebDAV 配置面板（未配置时的表单态；已配置后的状态视图见第六节）。
+
+![WebDAV 同步 · 配置表单](docs/screenshots/sync-webdav-form.png)
+
 `docs/screenshots/` 下另有 `window-frameless.png`（解锁页）与 `web-*` 三档浏览器基准图。
 `desktop-running*.png` 是改无边框之前的旧界面，仅作历史对照。
 
-## 九、相关文档
+## 十、相关文档
 
 - [架构设计](docs/01-架构设计.md) — 三层划分、状态机、命令清单
 - [Vault 文件格式规范](docs/02-Vault文件格式规范.md) — `VLTN` 头、密文布局、版本演进
 - [构建与验证记录（0.1.0）](docs/03-构建与验证记录.md) — 命令、踩坑、每次加固的实测记录
 - [全量测试与打包验证（0.1.0）](docs/20261206-Vaultine-0.1.0-全量测试与打包验证.md) — 单测、NSIS 安装包安装/卸载实测、资产哈希
 - [浏览器插件方案与实现](docs/20261206-浏览器插件方案.md) — 为什么不走 HTTP、PSL 匹配、保存确认流程、实测记录
+- [WebDAV 同步方案](docs/20261206-WebDAV同步方案.md) — 同步决策矩阵、为什么不合并、ETag 坑、安全边界、26 项实测清单
 - [安全审计记录（0.1.0）](docs/04-安全审计.md) — 16 项修复、威胁模型边界、依赖扫描结论

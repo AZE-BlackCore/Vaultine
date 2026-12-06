@@ -200,6 +200,34 @@ export default function App() {
     }
   }, [resetAfterLock])
 
+  /* 同步把本地库换掉了：内存里那把密钥对应的是旧文件，必须回到锁定界面重新解锁。
+     Rust 侧已经先清掉了 Vault 对象，这里只负责把界面状态一起收干净。 */
+  useEffect(() => {
+    if (!isDesktop) return
+    let unlisten: (() => void) | undefined
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen('vault-replaced', () => {
+          resetAfterLock()
+          api
+            .status()
+            .then((s) => setStatus(s))
+            .catch(() => {})
+          toast('已换成远端版本，请用主密码重新解锁')
+        }),
+      )
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      unlisten?.()
+    }
+  }, [resetAfterLock, toast])
+
   /* 把「关闭窗口时收进托盘」的偏好推给 Rust：点关闭按钮的是系统，前端等不到那一刻 */
   useEffect(() => {
     if (!isDesktop) return
@@ -485,7 +513,7 @@ export default function App() {
             />
           )}
 
-          {view === 'sync' && <SyncView onToast={toast} lastSync={meta ? `本地版本 rev ${meta.revision}` : '尚未解锁'} />}
+          {view === 'sync' && <SyncView onToast={toast} />}
         </main>
       </div>
 

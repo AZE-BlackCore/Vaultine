@@ -12,6 +12,7 @@ use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta
 
 mod single_instance;
 mod bridge;
+mod sync;
 mod clipboard;
 mod tray;
 
@@ -53,6 +54,8 @@ impl Throttle {
 pub struct AppState {
     pub vault: Mutex<Option<Vault>>,
     pub vault_path: PathBuf,
+    /// 应用数据目录：同步配置（sync/sync.json）与 DPAPI 加密的凭据都在这里
+    pub data_dir: PathBuf,
     pub throttle: Mutex<Throttle>,
 }
 
@@ -386,6 +389,7 @@ pub fn run() {
             app.manage(AppState {
                 vault: Mutex::new(None),
                 vault_path,
+                data_dir: data_dir.clone(),
                 throttle: Mutex::new(Throttle::new()),
             });
 
@@ -437,6 +441,11 @@ pub fn run() {
             set_close_to_tray,
             confirm_bridge_save,
             generate_password,
+            sync::sync_status,
+            sync::sync_save_config,
+            sync::sync_test,
+            sync::sync_now,
+            sync::sync_disconnect,
             clipboard::copy_secret
         ])
         .run(tauri::generate_context!())

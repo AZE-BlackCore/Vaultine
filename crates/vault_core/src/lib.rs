@@ -18,7 +18,7 @@ pub use model::{
     HealthReport, Payload, Snapshot,
 };
 pub use secret::LockedKey;
-pub use vault::{Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};
+pub use vault::{read_header, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};
 
 /// 数据库文件名约定。
 pub const DEFAULT_VAULT_FILE: &str = "personal.vault";
