@@ -41,3 +41,16 @@ function nextId() {
 export function request(op) {
   return callNative({ id: nextId(), ...op });
 }
+
+/**
+ * 与桌面端一致的 host 规范化：小写、去 www。
+ * 自动填充的开关按这个键存——和 bridge 返回的 `host` 保持同一套规则，
+ * 否则 `www.example.com` 开的开关在 `example.com` 上不生效。
+ */
+export function normalizeHost(url) {
+  try {
+    return new URL(url).host.toLowerCase().replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}

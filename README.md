@@ -35,7 +35,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，5 个单测 |
 | Tauri IPC 命令层（20 个命令，含 `clipboard::copy_secret`） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
-| 浏览器扩展 `extension/`（MV3，Chromium） | ✅ 代码完成；需人工在浏览器里加载，见第五节 |
+| 浏览器扩展 `extension/`（MV3，Chromium，0.2.0） | ✅ 代码完成；手动填充已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
 | 构建（debug + release）与 54 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | 云端同步（WebDAV / S3）、Windows Hello、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
@@ -62,7 +62,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 │   ├── vault_core/          # 保险库格式与业务模型，不依赖 Tauri
 │   └── vault_bridge/        # Native Messaging 协议 + vaultine-bridge.exe（不依赖 Tauri）
 ├── extension/               # Chromium 扩展（MV3，原生 ES module，无构建）
-│   ├── manifest.json        # 无 host_permissions，按需注入
+│   ├── manifest.json        # MV3；content.js 常驻（自动填充，默认关）
 │   ├── bridge.js            # 唯一的 native 通道
 │   ├── background.js        # service worker，转发可能超时的请求
 │   └── popup.js / .html / .css
@@ -208,11 +208,19 @@ npx tauri build --bundles nsis
   新建还是更新）→ 用户确认后才写库。
 - 保险库锁定时 → 点「唤出 Vaultine 解锁」，只会把窗口叫到前台，主密码永远在桌面端输入。
 
+- **按站点自动填充**（默认关）：在弹窗底部打开「此站点自动填充」后，下次打开这个域名时账号密码会
+  自动填进登录框。只填顶层页面、只在精确匹配的条目**恰好一条**时填、锁定时静默不填。
+
+自动填充默认关闭是有意为之：密码一旦填进页面就在 DOM 里，页面自己的脚本能读到。手动填充把暴露窗口
+限制在「点的那几秒」，自动填充会扩大到「打开这个站点之后」。所以由用户按站点逐个决定，而不是全局打开。
+代价是扩展需要 `host_permissions`（可读取所有页面）——这是「页面加载时就知道该不该填」的必要条件，
+`activeTab` 覆盖不了。开启后可在弹窗里随时关掉。
+
 **域名匹配用 Public Suffix List 算 eTLD+1**，不是字符串包含：`https://github.com.evil.com` 的
 registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http` 页面允许填充（会标红提示
 未加密），`file:` / `data:` / 扩展页一律不匹配。
 
-**不做**：常驻注入、`host_permissions`、自动填充、自动提交、Firefox。
+**不做**：自动提交表单、Firefox、Passkey。
 
 ## 六、数据与安全模型
 
@@ -266,12 +274,14 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 9. 窗口收进托盘后 WebView2 会节流后台定时器，「空闲 10 分钟自动锁定」可能被推迟。
    空闲计时仍在渲染进程里，没挪到 Rust 侧；离开座位请手动锁定或用托盘的「锁定保险库」。
 10. 无边框窗口目前是直角，未做 Windows 11 圆角。
-11. 浏览器扩展**没有在真实浏览器里跑过**：Chrome 137 起移除了 `--load-extension` 命令行开关，
+11. 浏览器扩展**的自动填充没有在真实浏览器里跑过**：手动填充与桥已端到端实测；自动填充只能人工验证——Chrome 137 起移除了 `--load-extension` 命令行开关，
     无头自动化加载未打包扩展不可行，需要人工在 `chrome://extensions` 里加载 `extension\` 目录。
     桌面端侧的桥与匹配逻辑已用 `scripts/bridge-selftest.mjs` 全链路实测（见构建记录第十二节），
     但「填充进真实表单」「填充后 DevTools 里有没有密码残留」这两项还缺人工验证。
 12. 扩展 ID 未固定（未写 `manifest.key`）。重新加载目录后 ID 可能变化，要重跑
     `install-native-host.ps1 -ExtensionId <新ID>`，否则扩展会报「连不上桌面端」。
+13. 按站点开启自动填充后，该站点一旦被 XSS 或第三方脚本污染，密码填进页面的那一刻就能被读到——这是自动填充本身的代价，不是实现缺陷。缓解手段是「默认关 + 按站点开 + 只填顶层 + 精确唯一才填」。
+    同时 host_permissions 让扩展具备读取所有页面 DOM 的权限，chrome://extensions 里会显示「读取和更改您在所访问网站上的所有数据」。
 
 ## 八、界面
 

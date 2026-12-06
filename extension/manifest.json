@@ -1,14 +1,27 @@
 {
   "manifest_version": 3,
   "name": "Vaultine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "把本地 Vaultine 保险库里的账号填进登录框。密码只在本机流转，不上传。",
   "minimum_chrome_version": "116",
   "permissions": [
     "nativeMessaging",
     "activeTab",
     "scripting",
+    "storage",
     "tabs"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
   ],
   "background": {
     "service_worker": "background.js",

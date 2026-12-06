@@ -1,4 +1,4 @@
-import { request } from './bridge.js';
+import { request, normalizeHost } from './bridge.js';
 
 const main = document.getElementById('main');
 const footer = document.getElementById('footer');
@@ -259,6 +259,51 @@ async function showMatches() {
   }
 
   renderFooter();
+  await renderAutofillToggle(host);
+}
+
+/**
+ * 「此站点自动填充」开关。
+ *
+ * 默认关，而且是按站点开——这是让自动填充能用又不把默认安全性搞坏的唯一折中：
+ * 用户在自己天天用的站上少点两下，在陌生站点上仍然只有手动这条路。
+ */
+async function renderAutofillToggle(host) {
+  const key = normalizeHost(host) || host;
+  if (!key) return;
+
+  const map = (await chrome.storage.local.get('autofill')).autofill || {};
+  let on = Boolean(map[key]);
+
+  const row = el('div', 'toggle-row');
+  const label = el('div', 'toggle-label');
+  label.appendChild(el('div', 'toggle-title', '此站点自动填充'));
+  const hint = el('div', 'toggle-hint');
+  label.appendChild(hint);
+  row.appendChild(label);
+
+  const btn = el('button', 'toggle');
+  row.appendChild(btn);
+
+  const paint = () => {
+    btn.textContent = on ? '已开启' : '已关闭';
+    btn.className = on ? 'toggle on' : 'toggle';
+    hint.textContent = on
+      ? '打开这个域名时会自动填入，不再询问。填完密码就在页面里了。'
+      : '需要点扩展图标手动填充。';
+  };
+  paint();
+
+  btn.onclick = async () => {
+    on = !on;
+    const cur = (await chrome.storage.local.get('autofill')).autofill || {};
+    if (on) cur[key] = true;
+    else delete cur[key];
+    await chrome.storage.local.set({ autofill: cur });
+    paint();
+  };
+
+  main.appendChild(row);
 }
 
 async function doFill(hit, btn) {
