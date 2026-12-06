@@ -15,10 +15,12 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | TOTP | 内置 RFC 6238 计算，验证码按 30 秒刷新，不依赖外部库 |
 | 密码生成器 | 长度与字符集可选，随机源来自 Rust 侧 CSPRNG |
 | 健康检查 | 统计弱密码、重复密码、长期未改、缺 TOTP 的条目 |
+| 更换主密码 | 顶栏齿轮 → 安全设置；旧密码必须校验（锁定态、解锁态都一样），换完旧密码即刻失效 |
+| 历史版本回滚 | 每次保存前把上一版整份留进 `history/`（最多 5 份），可在安全设置里一键退回 |
 | 桌面交互 | 无边框窗口、自绘标题栏、列表 / 详情双栏；≤860px 自动切移动布局 |
 | 纯浏览器演示 | `npm run dev` 下不依赖 Rust，用内存 mock 走通全部界面（标注「演示模式」） |
 
-数据位置：`%APPDATA%\io.vaultine.desktop\vaults\personal.vault`（同目录有 `.bak` 快照）。
+数据位置：`%APPDATA%\io.vaultine.desktop\vaults\personal.vault`（同目录 `history\` 下是最近 5 份历史版本）。
 **备份就是复制这个文件**；它是自包含的，头部带 KDF 参数与 salt，换机器只要记得主密码。
 
 ## 二、当前完成度
@@ -26,10 +28,10 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 模块 | 状态 |
 |---|---|
 | `crates/vault_crypto`（Argon2id 派生 + ChaCha20-Poly1305 AEAD + 内存零化） | ✅ 已实现，6 个单测 |
-| `crates/vault_core`（.vault 格式、条目 CRUD、快照、健康检查、TOTP） | ✅ 已实现，20 个单测 |
-| Tauri IPC 命令层（14 个命令） | ✅ 已实现 |
-| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器） | ✅ 已实现，桌面与移动布局 |
-| 构建（debug + release）与 26 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP） | ✅ 已实现，24 个单测 |
+| Tauri IPC 命令层（16 个命令） | ✅ 已实现 |
+| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置） | ✅ 已实现，桌面与移动布局 |
+| 构建（debug + release）与 30 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | 云端同步（WebDAV / S3）、Windows Hello、浏览器扩展 | ⏳ 二期，界面已占位 |
 
@@ -38,13 +40,13 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 ```text
 23-Vaultine/
 ├── src/                     # React 前端（Vite）
-│   ├── components/          # LockScreen / Sidebar / DetailPanel / HealthView / WindowControls …
+│   ├── components/          # LockScreen / Sidebar / DetailPanel / HealthView / SettingsModal …
 │   ├── api.ts               # IPC 封装（浏览器下退化为内存 mock）
 │   ├── format.ts            # 时间格式化、强度展示、剪贴板封装
 │   ├── styles.css           # 设计样式（含 860px 移动端断点）
 │   └── App.tsx              # 状态编排
 ├── src-tauri/               # Tauri 应用与 IPC 命令
-│   ├── src/lib.rs           # 13 个业务命令 + 注册 clipboard::copy_secret
+│   ├── src/lib.rs           # 15 个业务命令 + 注册 clipboard::copy_secret
 │   ├── src/single_instance.rs  # 命名互斥体单实例 + 窗口唤起
 │   ├── src/clipboard.rs     # 敏感文本剪贴板（写入 / 比对 / 到期清除）
 │   └── tauri.conf.json      # 窗口、CSP、打包配置
@@ -142,7 +144,10 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
   无边框窗口的 Win32 标题可能为空，所以找回窗口按进程映像名遍历顶层窗口，并用 `AllowSetForegroundWindow`
   保证真能切到前台。
 - 密钥放在固定堆地址并 `VirtualLock`，防止被换页写入 pagefile。
-- 保险库默认位置：`%APPDATA%\io.vaultine.desktop\vaults\personal.vault`。
+- 保险库默认位置：`%APPDATA%\io.vaultine.desktop\vaults\personal.vault`；同目录 `history\` 里是最近 5 份
+  历史版本（整份加密文件，回滚只需替换文件，不重新加密）。
+- 更换主密码时**旧密码必校验**，锁定态与解锁态都一样：只有当前已经能用新密钥打开文件，才允许换。
+  换完立即用新密钥整体重加密落盘，旧密码当场失效。
 - CSP 收紧到 `default-src 'self'`（另禁 `object-src` / `base-uri` / `frame-ancestors` / `form-action`），
   能力集只开 `core:default`，不开放文件系统与 shell 插件。
 
@@ -154,10 +159,11 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 1. 云端同步（WebDAV / S3）仅界面占位，未实现传输与冲突合并。
 2. Windows Hello / Touch ID 未接入，解锁按钮为禁用态。
 3. 导入 KeePass `.kdbx`、导出功能未实现。
-4. 浏览器 `npm run dev` 下为内存 mock（标题栏显示「演示模式」），数据不落盘。
-5. 当前构建基于 GNU 工具链（`x86_64-pc-windows-gnu`）：桌面 exe（debug / release）已实测可启动，NSIS 安装包尚未实测。
-6. 解锁后的增删改查、TOTP 秒级刷新等交互只做了逻辑与单测验证，尚未在真机上完整人工点测。
-   单实例唤起和剪贴板到期清除已单独实测通过。
+4. 历史版本只保留最近 5 份且只在本机；回滚前没有"预览某版本内容"的能力，只能按版本号与时间判断。
+5. 浏览器 `npm run dev` 下为内存 mock（标题栏显示「演示模式」），数据不落盘。
+6. 当前构建基于 GNU 工具链（`x86_64-pc-windows-gnu`）：桌面 exe（debug / release）已实测可启动，NSIS 安装包尚未实测。
+7. 解锁后的增删改查、TOTP 秒级刷新等交互只做了逻辑与单测验证，尚未在真机上完整人工点测。
+   单实例唤起和剪贴板到期清除已单独实测通过；改主密码与历史回滚已用 CDP 在 debug 构建上实测通过。
 7. 无边框窗口目前是直角，未做 Windows 11 圆角。
 
 ## 七、界面
@@ -170,6 +176,12 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 
 ![窄屏详情面板](docs/screenshots/window-newentry-mobile.png)
 
+顶栏齿轮打开「安全设置」：上半是更换主密码（旧密码必校验，带强度提示），下半是历史版本回滚。
+
+![安全设置 · 更换主密码](docs/screenshots/settings-change-password.png)
+
+![安全设置 · 历史版本](docs/screenshots/settings-history.png)
+
 `docs/screenshots/` 下另有 `window-frameless.png`（解锁页）与 `web-*` 三档浏览器基准图。
 `desktop-running*.png` 是改无边框之前的旧界面，仅作历史对照。
 
@@ -178,4 +190,4 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 - [架构设计](docs/01-架构设计.md) — 三层划分、状态机、命令清单
 - [Vault 文件格式规范](docs/02-Vault文件格式规范.md) — `VLTN` 头、密文布局、版本演进
 - [构建与验证记录（0.1.0）](docs/03-构建与验证记录.md) — 命令、踩坑、每次加固的实测记录
-- [安全审计记录（0.1.0）](docs/04-安全审计.md) — 14 项修复、威胁模型边界、依赖扫描结论
+- [安全审计记录（0.1.0）](docs/04-安全审计.md) — 15 项修复、威胁模型边界、依赖扫描结论

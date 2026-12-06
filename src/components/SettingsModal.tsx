@@ -1,0 +1,231 @@
+import { useEffect, useState } from 'react'
+import { strengthOf } from '../api'
+import { relTime } from '../format'
+import type { BackupInfo } from '../types'
+
+interface Props {
+  open: boolean
+  desktop: boolean
+  revision: number | null
+  onClose: () => void
+  onSubmit: (oldPassword: string, newPassword: string) => Promise<void>
+  listBackups: () => Promise<BackupInfo[]>
+  onRestore: (name: string) => Promise<void>
+}
+
+const STRENGTH_TEXT = ['', '偏弱', '一般', '较强', '很强']
+
+export default function SettingsModal({
+  open,
+  desktop,
+  revision,
+  onClose,
+  onSubmit,
+  listBackups,
+  onRestore,
+}: Props) {
+  const [oldPwd, setOldPwd] = useState('')
+  const [newPwd, setNewPwd] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const [backups, setBackups] = useState<BackupInfo[]>([])
+  const [loadingBackups, setLoadingBackups] = useState(false)
+  const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
+  const [restoring, setRestoring] = useState(false)
+
+  /* 每次打开都从空表单开始，别把上次输的半截密码留在内存里 */
+  useEffect(() => {
+    if (!open) return
+    setOldPwd('')
+    setNewPwd('')
+    setConfirm('')
+    setShow(false)
+    setBusy(false)
+    setError(null)
+    setConfirmRestore(null)
+    setLoadingBackups(true)
+    listBackups()
+      .then(setBackups)
+      .catch(() => setBackups([]))
+      .finally(() => setLoadingBackups(false))
+  }, [open, listBackups])
+
+  if (!open) return null
+
+  const strength = strengthOf(newPwd)
+  const tooShort = newPwd.length > 0 && newPwd.length < 8
+  const mismatch = confirm.length > 0 && confirm !== newPwd
+  const unchanged = newPwd.length > 0 && newPwd === oldPwd
+  const ready = oldPwd.length > 0 && newPwd.length >= 8 && confirm === newPwd && !unchanged && !busy
+
+  const submit = async () => {
+    if (!ready) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onSubmit(oldPwd, newPwd)
+      onClose()
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const doRestore = async (name: string) => {
+    setRestoring(true)
+    setError(null)
+    try {
+      await onRestore(name)
+      onClose()
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setRestoring(false)
+      setConfirmRestore(null)
+    }
+  }
+
+  return (
+    <div className="modal show" onClick={(e) => { if (e.target === e.currentTarget && !busy && !restoring) onClose() }}>
+      <div className="modal-card" style={{ width: 440, maxHeight: '84vh', overflowY: 'auto' }}>
+        <div className="modal-head">
+          <h3>安全设置</h3>
+          <div className="close-x" onClick={() => !busy && !restoring && onClose()}>✕</div>
+        </div>
+
+        <div className="set-block">
+          <div className="set-label">
+            <span>更换主密码</span>
+            <span className="set-rev">{revision != null ? `当前第 ${revision} 版` : '—'}</span>
+          </div>
+          <p className="set-hint">
+            主密码用于派生解锁密钥（Argon2id），它本身不会存进保险库文件。
+            更换后旧密码立即失效，文件会以新密钥整体重新加密并覆盖落盘。
+          </p>
+
+          <div className="set-row">
+            <span className="k">当前密码</span>
+            <div className="pw-wrap">
+              <input
+                type={show ? 'text' : 'password'}
+                placeholder="输入现有主密码"
+                autoComplete="off"
+                value={oldPwd}
+                disabled={busy}
+                onChange={(e) => setOldPwd(e.target.value)}
+              />
+              <div className="eye" style={{ color: show ? 'var(--accent)' : undefined }} onClick={() => setShow((v) => !v)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z" />
+                  <circle cx="12" cy="12" r="2.6" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div className="set-row">
+            <span className="k">新密码</span>
+            <div className="pw-wrap">
+              <input
+                type={show ? 'text' : 'password'}
+                placeholder="至少 8 位"
+                autoComplete="off"
+                value={newPwd}
+                disabled={busy}
+                onChange={(e) => setNewPwd(e.target.value)}
+              />
+              <div className={`strength s${strength}`}>
+                <i /><i /><i /><i />
+              </div>
+            </div>
+          </div>
+
+          <div className="set-row">
+            <span className="k">确认新密码</span>
+            <div className="pw-wrap">
+              <input
+                type={show ? 'text' : 'password'}
+                placeholder="再输一次，防手误"
+                autoComplete="off"
+                value={confirm}
+                disabled={busy}
+                onChange={(e) => setConfirm(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void submit()
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="set-status">
+            {newPwd.length > 0 && <span>强度：{STRENGTH_TEXT[strength] || '偏弱'}</span>}
+            {tooShort && <span className="bad">至少 8 个字符</span>}
+            {mismatch && <span className="bad">两次输入不一致</span>}
+            {unchanged && <span className="bad">新旧密码相同，无需更换</span>}
+          </div>
+
+          {error && <div className="set-error">{error}</div>}
+
+          <div className="set-actions">
+            <button className="set-cancel" disabled={busy} onClick={onClose}>取消</button>
+            <button className="lock-btn" style={{ flex: 1, marginTop: 0 }} disabled={!ready} onClick={submit}>
+              {busy ? '正在重新加密…' : '更换主密码'}
+            </button>
+          </div>
+
+          <p className="set-hint" style={{ marginTop: 12 }}>
+            建议：换完后确认新密码能在笔记里复现一次——密码管理器最怕的不是被攻破，
+            而是主人自己忘了钥匙{desktop ? '' : '（演示模式下仅走前端流程，不会改动任何文件）'}。
+          </p>
+        </div>
+
+        <div className="set-block set-block-sep">
+          <div className="set-label">
+            <span>历史版本</span>
+            <span className="set-rev">{loadingBackups ? '读取中…' : `${backups.length} 份`}</span>
+          </div>
+          <p className="set-hint">
+            每次保存前都会把上一版整份加密文件留在 history 目录里，最多保留 5 份。
+            回滚只替换文件、不重新加密，完成后需要用该版本对应的主密码重新解锁。
+          </p>
+
+          <div className="hist-list">
+            {backups.map((b) => (
+              <div className="hist-row" key={b.name}>
+                <div className="hist-meta">
+                  <b>第 {b.revision} 版</b>
+                  <span>
+                    {relTime(b.updated_at)} · {(b.size / 1024).toFixed(1)} KB
+                  </span>
+                </div>
+                {confirmRestore === b.name ? (
+                  <div className="hist-actions">
+                    <button className="hist-btn ghost" disabled={restoring} onClick={() => setConfirmRestore(null)}>
+                      取消
+                    </button>
+                    <button className="hist-btn danger" disabled={restoring} onClick={() => void doRestore(b.name)}>
+                      {restoring ? '恢复中…' : '确认覆盖'}
+                    </button>
+                  </div>
+                ) : (
+                  <button className="hist-btn" disabled={restoring} onClick={() => setConfirmRestore(b.name)}>
+                    恢复
+                  </button>
+                )}
+              </div>
+            ))}
+            {!loadingBackups && backups.length === 0 && (
+              <div className="tag-empty">
+                {desktop ? '还没有历史版本——先保存一次条目，下一次保存前就会留下这份' : '演示模式没有历史版本'}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

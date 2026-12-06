@@ -3,6 +3,8 @@ interface Props {
   filter: 'all' | 'fav'
   tag: string | null
   counts: { all: number; fav: number; score: number }
+  /** 由条目实时聚合出来的标签及其条目数，不再写死 */
+  tags: { name: string; count: number }[]
   vaultName: string
   vaultPath: string
   lastSync: string
@@ -11,13 +13,12 @@ interface Props {
   onLock: () => void
 }
 
-const TAGS = ['开发', '云服务', '金融', '个人']
-
 export default function Sidebar({
   view,
   filter,
   tag,
   counts,
+  tags,
   vaultName,
   vaultPath,
   lastSync,
@@ -84,13 +85,23 @@ export default function Sidebar({
       </div>
 
       <div>
-        <div className="nav-label">分类</div>
+        <div className="nav-label">
+          <span>分类</span>
+          {tags.length > 0 && <span className="nav-label-n">{tags.length}</span>}
+        </div>
         <div className="tag-row">
-          {TAGS.map((t) => (
-            <div key={t} className={`tag-chip ${tag === t ? 'active' : ''}`} onClick={() => onTag(tag === t ? null : t)}>
-              {t}
+          {tags.map((t) => (
+            <div
+              key={t.name}
+              className={`tag-chip ${tag === t.name ? 'active' : ''}`}
+              title={`${t.count} 个条目`}
+              onClick={() => onTag(tag === t.name ? null : t.name)}
+            >
+              <span>{t.name}</span>
+              <em>{t.count}</em>
             </div>
           ))}
+          {tags.length === 0 && <div className="tag-empty">条目里填的标签会出现在这里</div>}
         </div>
       </div>
 

@@ -10,6 +10,7 @@ import DetailPanel from './components/DetailPanel'
 import HealthView from './components/HealthView'
 import SyncView from './components/SyncView'
 import GenModal from './components/GenModal'
+import SettingsModal from './components/SettingsModal'
 import WindowControls from './components/WindowControls'
 
 type View = 'vault' | 'health' | 'sync'
@@ -35,6 +36,7 @@ export default function App() {
   const [totp, setTotp] = useState<TotpCode | null>(null)
 
   const [genOpen, setGenOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
 
   const toastTimer = useRef<number | null>(null)
@@ -84,7 +86,10 @@ export default function App() {
         e.preventDefault()
         document.querySelector<HTMLInputElement>('.search input')?.focus()
       }
-      if (e.key === 'Escape') setGenOpen(false)
+      if (e.key === 'Escape') {
+        setGenOpen(false)
+        setSettingsOpen(false)
+      }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
@@ -134,6 +139,7 @@ export default function App() {
     setFilter('all')
     setTag(null)
     setQuery('')
+    setSettingsOpen(false)
     try {
       await navigator.clipboard.writeText('')
     } catch {
@@ -238,6 +244,25 @@ export default function App() {
 
   const listTitle = query ? '搜索结果' : tag ?? (filter === 'fav' ? '收藏' : '全部条目')
 
+  /* 侧栏分类由条目里的标签实时聚合，条数多的排前面，同数量按名称排 */
+  const tagBuckets = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const e of entries) {
+      for (const t of e.tags) {
+        const name = t.trim()
+        if (name) m.set(name, (m.get(name) ?? 0) + 1)
+      }
+    }
+    return [...m.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .map(([name, count]) => ({ name, count }))
+  }, [entries])
+
+  /* 选中的标签被删空后，别把列表停在一个不存在的分类上 */
+  useEffect(() => {
+    if (tag && !tagBuckets.some((t) => t.name === tag)) setTag(null)
+  }, [tag, tagBuckets])
+
   const onNav = (nav: 'all' | 'fav' | 'health' | 'sync') => {
     if (nav === 'health') return setView('health')
     if (nav === 'sync') return setView('sync')
@@ -248,6 +273,24 @@ export default function App() {
   }
 
   const genPassword = useCallback((opts: GenOptions) => api.generate(opts), [])
+
+  /** 更换主密码：旧密码在 Rust 侧比对，成功后文件已整体重加密，刷新头部版本号即可 */
+  const changePassword = async (oldPassword: string, newPassword: string) => {
+    await api.changePassword(oldPassword, newPassword)
+    const s = await api.status()
+    setStatus(s)
+    if (s.meta) setMeta(s.meta)
+    toast('主密码已更换 · 旧密码即刻失效')
+  }
+
+  const listBackups = useCallback(() => api.listBackups(), [])
+
+  /** 回滚历史版本后必须重新解锁：回滚后的文件可能属于换密码之前的那一版 */
+  const restoreBackup = async (name: string) => {
+    await api.restoreBackup(name)
+    await lockApp()
+    toast('已回滚到历史版本 · 请用对应主密码重新解锁')
+  }
 
   const vaultName = (status?.path.split(/[\\/]/).pop() || 'personal.vault').replace(/\.vault$/, '.vault')
 
@@ -288,6 +331,7 @@ export default function App() {
           filter={filter}
           tag={tag}
           counts={{ all: entries.length, fav: entries.filter((e) => e.favorite).length, score: report?.score ?? 0 }}
+          tags={tagBuckets}
           vaultName={vaultName}
           vaultPath={meta?.path ?? status?.path ?? '—'}
           lastSync={meta ? `本地 · 第 ${meta.revision} 版` : '尚未解锁'}
@@ -301,7 +345,14 @@ export default function App() {
         />
 
         <main className="main">
-          <Topbar query={query} onQuery={setQuery} onNew={newEntry} onGen={() => setGenOpen(true)} desktop={isDesktop} />
+          <Topbar
+            query={query}
+            onQuery={setQuery}
+            onNew={newEntry}
+            onGen={() => setGenOpen(true)}
+            onSettings={() => setSettingsOpen(true)}
+            desktop={isDesktop}
+          />
 
           {view === 'vault' && (
             <div className="workspace">
@@ -347,6 +398,18 @@ export default function App() {
             copy(pwd, '密码已复制，粘贴到条目即可')
             setDetail((d) => (d ? { ...d, password: pwd } : d))
           }}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsModal
+          open={settingsOpen}
+          desktop={isDesktop}
+          revision={meta?.revision ?? null}
+          onClose={() => setSettingsOpen(false)}
+          onSubmit={changePassword}
+          listBackups={listBackups}
+          onRestore={restoreBackup}
         />
       )}
 

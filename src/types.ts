@@ -78,3 +78,11 @@ export interface GenOptions {
   digits: boolean
   symbols: boolean
 }
+
+/** 一份历史版本（history/ 下的完整加密文件） */
+export interface BackupInfo {
+  name: string
+  revision: number
+  updated_at: number
+  size: number
+}

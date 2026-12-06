@@ -277,6 +277,21 @@ impl Vault {
     pub fn change_password(&mut self, old_password: &str, new_password: &str) -> Result<()> {
         if !self.is_unlocked() {
             self.unlock(old_password)?;
+        } else {
+            // 已解锁也要校验旧密码。否则任何人碰到忘记锁屏的窗口，就能把库改成自己的密码，
+            // 原主人从此打不开——这是「锁着才安全」的漏洞，代价只是一次 Argon2，
+            // 而改密码本来就要派生一次。
+            let salt_raw = B64
+                .decode(&self.header.salt)
+                .map_err(|_| VaultError::BadFormat("salt 不是合法 Base64".into()))?;
+            let salt: [u8; SALT_LEN] = salt_raw
+                .try_into()
+                .map_err(|_| VaultError::BadFormat("salt 长度非法".into()))?;
+            let probe = derive_key(old_password, &salt, &self.header.kdf).map_err(|_| VaultError::WrongPassword)?;
+            let current = self.key.as_ref().ok_or(VaultError::Locked)?.as_bytes();
+            if !ct_eq(&probe[..], &current[..]) {
+                return Err(VaultError::WrongPassword);
+            }
         }
         // 先把新密钥派生出来再改 salt：派生失败时（参数异常等）不能留下
         // 「header.salt 已换、key 还是旧的」的中间态，否则下一次保存会把文件写成谁都打不开。
@@ -322,6 +337,12 @@ impl Vault {
         out.extend_from_slice(&header_bytes);
         out.extend_from_slice(&cipher);
 
+        // 覆盖之前先把上一版整份留在 history/：误删条目、改坏条目都能退回去。
+        // 备份失败只打日志，不能因为磁盘上多了个目录问题就阻断用户保存。
+        if let Err(e) = crate::backup::backup_before_write(&self.path) {
+            eprintln!("历史版本备份失败（本次保存继续）：{e}");
+        }
+
         let tmp = self.path.with_extension("vault.tmp");
         {
             use std::io::Write;
@@ -337,6 +358,43 @@ impl Vault {
         self.header_bytes = header_bytes;
         Ok(())
     }
+}
+
+/// 常量时间比较：按字节直接提前 return 会泄露「前缀匹配了多少位」。
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+/// 只读头部（明文，不需要主密码）：历史版本列表与恢复前置校验用。
+///
+/// 只读 9 字节前缀 + 头部 JSON，不解密、不派生密钥，几十个备份也能秒开。
+pub fn read_header(path: &Path) -> Result<Header> {
+    use std::io::Read;
+    let mut f = fs::File::open(path)?;
+    let mut pre = [0u8; HEADER_PREFIX];
+    f.read_exact(&mut pre)?;
+    if pre[0..4] != MAGIC {
+        return Err(VaultError::BadFormat("magic 不匹配，不是 Vaultine 保险库".into()));
+    }
+    if pre[4] != FORMAT_VERSION {
+        return Err(VaultError::BadFormat(format!("不支持的格式版本 {}", pre[4])));
+    }
+    let len = u32::from_le_bytes([pre[5], pre[6], pre[7], pre[8]]) as usize;
+    // 头部是 JSON 元信息，正常几百字节；给个上限，避免损坏文件把内存读爆
+    if len == 0 || len > 64 * 1024 {
+        return Err(VaultError::BadFormat("头部长度异常".into()));
+    }
+    let mut buf = vec![0u8; len];
+    f.read_exact(&mut buf)?;
+    let header: Header = serde_json::from_slice(&buf)?;
+    Ok(header)
 }
 
 fn parse_file(raw: &[u8]) -> Result<(Header, Vec<u8>, Vec<u8>)> {
@@ -472,6 +530,23 @@ mod tests {
         assert!(locked.unlock("old-pass").is_err());
         assert!(locked.unlock("new-pass").is_ok());
         let _ = salt_before;
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn change_password_requires_the_old_one_even_when_unlocked() {
+        // 已解锁状态下也不能凭「手上有个开着的窗口」就改密码
+        let path = tmp_path("changepw-guard");
+        let mut v = Vault::create(&path, "old-pass").unwrap();
+        assert!(v.is_unlocked());
+        assert!(matches!(
+            v.change_password("wrong-pass", "new-pass"),
+            Err(VaultError::WrongPassword)
+        ));
+        // 拒绝之后旧密码必须仍然有效（不能留下半改状态）
+        drop(v);
+        let mut locked = Vault::open(&path).unwrap();
+        assert!(locked.unlock("old-pass").is_ok());
         let _ = fs::remove_file(&path);
     }
 

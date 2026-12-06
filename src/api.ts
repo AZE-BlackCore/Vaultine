@@ -6,6 +6,7 @@
  *   mock 明确标记 isDesktop=false，界面会提示「演示模式」。
  */
 import type {
+  BackupInfo,
   Entry,
   EntryPreview,
   GenOptions,
@@ -337,6 +338,39 @@ export const api = {
       digits: opts.digits,
       symbols: opts.symbols,
     })
+  },
+
+  /**
+   * 更换主密码。旧密码一定在 Rust 侧校验（恒定时间比较派生出的密钥），
+   * 哪怕当前是解锁状态——否则碰到没锁屏的窗口就能把库改成别人的密码。
+   * 成功后密钥已换成新口令派生的那份，当前会话继续可用，不用重新解锁。
+   */
+  async changePassword(oldPassword: string, newPassword: string): Promise<void> {
+    if (!isDesktop) {
+      if (oldPassword.length < 4) throw new Error('旧密码不正确')
+      return
+    }
+    // 该命令在 Rust 侧声明 rename_all = "snake_case"，参数键名必须用下划线形式
+    await invoke('change_password', { old_password: oldPassword, new_password: newPassword })
+  },
+
+  /**
+   * 历史版本列表。每次保存前都会把上一版整份留在 `history/`，最多 5 份；
+   * 只读明文头，锁定状态下也能列。
+   */
+  async listBackups(): Promise<BackupInfo[]> {
+    if (!isDesktop) return []
+    // 命令声明 rename_all = "snake_case"，但这里没有参数
+    return invoke<BackupInfo[]>('list_backups')
+  },
+
+  /**
+   * 回滚到某个历史版本。恢复后保险库会回到锁定状态——回滚后的文件可能属于
+   * 换密码之前的那一版，内存里的密钥不一定还能开它。
+   */
+  async restoreBackup(name: string): Promise<void> {
+    if (!isDesktop) throw new Error('演示模式没有历史版本')
+    await invoke('restore_backup', { name })
   },
 
   /**

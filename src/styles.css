@@ -667,3 +667,46 @@ html, body { max-width: 100%; overflow-x: hidden; }
 
 @media (max-width: 860px){ :root{ --tb-h:40px; } }
 
+
+
+/* ---------- 安全设置弹窗（更换主密码） ---------- */
+.set-block{font-size:12px;color:var(--text-2)}
+.set-label{font-size:10.5px;letter-spacing:.12em;color:var(--text-3);text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.set-rev{letter-spacing:0;text-transform:none}
+.set-hint{margin:0;font-size:11.5px;line-height:1.75;color:var(--text-3)}
+.set-status{display:flex;flex-wrap:wrap;gap:12px;min-height:17px;margin-top:9px;padding-left:78px;font-size:11.5px;color:var(--text-3)}
+.set-status .bad{color:var(--amber)}
+.set-error{margin-top:8px;padding-left:78px;font-size:11.5px;line-height:1.6;color:var(--red)}
+.set-actions{display:flex;align-items:center;gap:10px;margin-top:14px}
+.set-cancel{height:40px;padding:0 18px;border-radius:9px;cursor:pointer;background:transparent;border:1px solid var(--line);color:var(--text-2);font-size:13px;font-family:inherit;transition:.16s}
+.set-cancel:hover{background:#1a2230;color:var(--text)}
+.set-cancel:disabled{opacity:.5;cursor:not-allowed}
+.lock-btn:disabled{opacity:.5;cursor:not-allowed;filter:none;box-shadow:none}
+
+.set-row{display:flex;align-items:center;gap:10px}
+.set-row + .set-row{margin-top:10px}
+.set-row:first-of-type{margin-top:12px}
+.set-row .k{flex:0 0 68px;font-size:11.5px;color:var(--text-3)}
+.set-row .pw-wrap{flex:1;min-width:0}
+
+/* ---------- 侧栏分类（按条目实时聚合） ---------- */
+.nav-label{display:flex;justify-content:space-between;align-items:center}
+.nav-label-n{letter-spacing:0;opacity:.85}
+.tag-chip{display:inline-flex;align-items:center;gap:5px}
+.tag-chip em{font-style:normal;font-size:10.5px;color:var(--text-3);opacity:.9}
+.tag-chip.active em{color:inherit;opacity:.8}
+.tag-empty{font-size:11px;line-height:1.6;color:var(--text-3);opacity:.7;padding:2px 8px}
+
+/* ---------- 历史版本列表 ---------- */
+.set-block-sep{margin-top:18px;padding-top:16px;border-top:1px solid var(--line-soft)}
+.hist-list{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.hist-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid var(--line-soft);border-radius:9px;background:#0f141c}
+.hist-meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.hist-meta b{font-size:12px;font-weight:500;color:var(--text)}
+.hist-meta span{font-size:11px;color:var(--text-3)}
+.hist-actions{display:flex;gap:6px;flex:0 0 auto}
+.hist-btn{height:26px;padding:0 11px;border-radius:7px;cursor:pointer;font-size:11.5px;font-family:inherit;background:rgba(108,140,255,.12);border:1px solid rgba(108,140,255,.4);color:#b9c9ff;transition:.16s;flex:0 0 auto}
+.hist-btn:hover{background:rgba(108,140,255,.2)}
+.hist-btn:disabled{opacity:.5;cursor:not-allowed}
+.hist-btn.ghost{background:transparent;border-color:var(--line);color:var(--text-2)}
+.hist-btn.danger{background:rgba(233,90,90,.14);border-color:rgba(233,90,90,.45);color:#f08a8a}

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Manager, State};
-use vault_core::{Entry, EntryPreview, HealthReport, Vault, VaultMeta};
+use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta};
 
 mod single_instance;
 mod clipboard;
@@ -218,6 +218,25 @@ fn change_password(state: State<'_, AppState>, old_password: String, new_passwor
     vault.change_password(&old_password, &new_password).map_err(err)
 }
 
+/// 历史版本列表（读明文头，不需要解锁）。
+#[tauri::command(rename_all = "snake_case")]
+fn list_backups(state: State<'_, AppState>) -> Result<Vec<BackupInfo>, String> {
+    vault_core::backup::list(&state.vault_path).map_err(err)
+}
+
+/// 回滚到某个历史版本。恢复后强制重新解锁：内存里的密钥与回滚后的文件可能不匹配。
+#[tauri::command(rename_all = "snake_case")]
+fn restore_backup(state: State<'_, AppState>, name: String) -> Result<(), String> {
+    let mut guard = state.vault.lock().map_err(err)?;
+    // 先把当前密钥擦掉，恢复完成后让前端回到锁屏
+    if let Some(v) = guard.as_mut() {
+        v.lock();
+    }
+    vault_core::backup::restore(&state.vault_path, &name).map_err(err)?;
+    *guard = None;
+    Ok(())
+}
+
 /// 密码生成：拒绝采样保证均匀分布。
 #[tauri::command(rename_all = "snake_case")]
 fn generate_password(length: usize, upper: bool, lower: bool, digits: bool, symbols: bool) -> Result<String, String> {
@@ -304,6 +323,8 @@ pub fn run() {
             totp_code,
             vault_health,
             change_password,
+            list_backups,
+            restore_backup,
             generate_password,
             clipboard::copy_secret
         ])
