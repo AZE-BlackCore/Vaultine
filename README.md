@@ -118,6 +118,32 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 
 打出来的便携包留在 `release/`，**不入库**；对外分发的包走 GitCode Release 附件，配合 `SHA256SUMS.txt` 校验。
 
+### 安装包（NSIS）
+
+```powershell
+$env:CARGO_TARGET_DIR="$PWD\build\target"
+npx tauri build --bundles nsis
+```
+
+产物在 `build\target\release\bundle\nsis\Vaultine_<版本>_x64-setup.exe`，复制进 `release/` 即为分发资产。
+配置是 `installMode: currentUser`、语言 `SimpChinese`、`publisher: AZE`，装到 `%LOCALAPPDATA%\Vaultine`，
+不需要管理员权限，也不写 `Program Files`。
+
+**0.1.0 实测（本机 Windows，2026-12-06）**：静默安装 `setup.exe /S` 约 3 秒、退出码 0 →
+安装目录 3 个文件（`vaultine.exe` / `uninstall.exe` / `WebView2Loader.dll`）→ 开始菜单与桌面各一个 `Vaultine.lnk` →
+卸载注册表项 `DisplayName=Vaultine`、`DisplayVersion=0.1.0`、`Publisher=AZE` → 启动一次进程正常 → `uninstall.exe /S` 退出码 0 →
+安装目录、两个快捷方式、注册表项全部清除，`%APPDATA%\io.vaultine.desktop` 下的保险库**保留未动**（SHA-256 前后一致）。
+详细记录见 [全量测试与打包验证报告](docs/20261206-Vaultine-0.1.0-全量测试与打包验证.md)。
+
+打包两个前置条件（首次在本机打包时踩过）：
+
+1. `tauri build` 会去 GitHub 下载 NSIS 与 `nsis_tauri_utils`。GitHub 直连超时的环境需要先手动把
+   `nsis-3.13.zip` 解压到 `%LOCALAPPDATA%\tauri\nsis-3.13`（注意**不要**预先建 `tauri\NSIS` 目录，
+   否则 bundler 重命名解压目录时会报 `拒绝访问 (os error 5)`）。
+2. 改了 `bundle.publisher` / `copyright` / `description` 会触发 `tauri-winres` 重生成 Windows 资源，
+   它只认裸名 `windres` 与 `gcc`。MinGW 若只提供带三元组前缀的版本，需要在 `bin` 下补两个同名别名，
+   否则报 `NotAttempted("windres")`。
+
 ### 构建踩坑记录
 
 这几条是在 Windows + GNU 工具链上实际撞到的，换环境前值得先看一眼：
@@ -173,7 +199,8 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
    导出的 JSON 是本程序的私有结构，方便迁移，不是通用标准。
 4. 历史版本只保留最近 5 份且只在本机；回滚前没有"预览某版本内容"的能力，只能按版本号与时间判断。
 5. 浏览器 `npm run dev` 下为内存 mock（标题栏显示「演示模式」），数据不落盘。
-6. 当前构建基于 GNU 工具链（`x86_64-pc-windows-gnu`）：桌面 exe（debug / release）已实测可启动，NSIS 安装包尚未实测。
+6. 当前构建基于 GNU 工具链（`x86_64-pc-windows-gnu`）。NSIS 安装包（0.1.0，currentUser 模式）
+   已实测静默安装与卸载；`Program Files` 的 perMachine 模式未打包验证。
 7. 解锁后的增删改查、TOTP 秒级刷新等交互只做了逻辑与单测验证，尚未在真机上完整人工点测。
    单实例唤起和剪贴板到期清除已单独实测通过；改主密码、历史回滚、导入导出、关闭收进托盘
    已用 CDP 与 Win32 消息在 debug 构建上实测通过。
@@ -216,4 +243,5 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 - [架构设计](docs/01-架构设计.md) — 三层划分、状态机、命令清单
 - [Vault 文件格式规范](docs/02-Vault文件格式规范.md) — `VLTN` 头、密文布局、版本演进
 - [构建与验证记录（0.1.0）](docs/03-构建与验证记录.md) — 命令、踩坑、每次加固的实测记录
+- [全量测试与打包验证（0.1.0）](docs/20261206-Vaultine-0.1.0-全量测试与打包验证.md) — 36/36 单测、NSIS 安装包安装/卸载实测、资产哈希
 - [安全审计记录（0.1.0）](docs/04-安全审计.md) — 16 项修复、威胁模型边界、依赖扫描结论

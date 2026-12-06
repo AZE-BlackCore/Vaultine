@@ -12,6 +12,9 @@ build/*
 release/*
 !release/.gitkeep
 !release/history/
+# history 只保留空目录，归档的旧包本身不入库
+release/history/*
+!release/history/.gitkeep
 
 # Tauri 生成物
 src-tauri/gen/schemas/
