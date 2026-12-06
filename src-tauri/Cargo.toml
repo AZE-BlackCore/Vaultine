@@ -21,7 +21,8 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon：托盘常驻所需；密码管理器通常长期挂着用，关闭窗口收进托盘而不是退出
+tauri = { version = "2", features = ["tray-icon"] }
 # 文件选择 / 保存对话框：导入导出需要用户显式指定文件，权限只开 open + save
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }

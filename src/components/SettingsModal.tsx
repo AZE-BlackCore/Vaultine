@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { strengthOf } from '../api'
+import { api, strengthOf } from '../api'
 import { relTime } from '../format'
+import { readCloseToTray, writeCloseToTray } from '../prefs'
 import type { BackupInfo } from '../types'
 
 interface Props {
@@ -35,6 +36,15 @@ export default function SettingsModal({
   const [loadingBackups, setLoadingBackups] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(false)
+  const [closeToTray, setCloseToTray] = useState(readCloseToTray())
+
+  /* 立刻存偏好并推给 Rust：点关闭按钮的是系统，等下次启动才生效就太晚了 */
+  const toggleCloseToTray = () => {
+    const next = !closeToTray
+    setCloseToTray(next)
+    writeCloseToTray(next)
+    void api.setCloseToTray(next)
+  }
 
   /* 每次打开都从空表单开始，别把上次输的半截密码留在内存里 */
   useEffect(() => {
@@ -224,6 +234,27 @@ export default function SettingsModal({
               </div>
             )}
           </div>
+        </div>
+
+        <div className="set-block set-block-sep">
+          <div className="set-label">
+            <span>窗口行为</span>
+            <span className="set-rev">托盘</span>
+          </div>
+          <div className="set-row">
+            <span className="k">关闭窗口时收进托盘</span>
+            <div className="set-switch-line">
+              <div className={`switch ${closeToTray ? 'on' : ''}`} onClick={toggleCloseToTray} />
+              <span className="set-hint" style={{ flex: 1 }}>
+                {closeToTray
+                  ? '关闭按钮只是把窗口收起来，程序继续在托盘里跑；锁定 / 退出走托盘右键菜单'
+                  : '关闭按钮直接退出程序（保险库已落盘，不会丢数据；未保存的编辑会丢）'}
+              </span>
+            </div>
+          </div>
+          <p className="set-hint" style={{ marginTop: 10 }}>
+            收进托盘时保险库<b>不会</b>自动锁定。离开座位请按顶栏的锁形按钮，或用托盘菜单里的「锁定保险库」。
+          </p>
         </div>
       </div>
     </div>

@@ -12,6 +12,7 @@ use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta
 
 mod single_instance;
 mod clipboard;
+mod tray;
 
 /// 主密码错误节流：连续失败 3 次后开始指数退避，挡住脚本化的在线猜测。
 pub struct Throttle {
@@ -343,6 +344,13 @@ fn import_csv(state: State<'_, AppState>, path: String) -> Result<(usize, usize)
     vault.import_entries(entries).map_err(err)
 }
 
+/// 「关闭窗口时最小化到托盘」开关。偏好存在前端 localStorage，启动时重新推给 Rust，
+/// 所以这里只维护一个进程内标记，不需要额外配置文件。
+#[tauri::command]
+fn set_close_to_tray(enabled: bool) {
+    tray::set_close_to_tray(enabled);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 必须最先做：第二个实例直接退出，避免两份内存状态互相覆盖
@@ -374,12 +382,23 @@ pub fn run() {
             // （前台锁策略会静默拒绝后台进程的 SetForegroundWindow）。
             if let Some(win) = app.get_webview_window("main") {
                 single_instance::allow_being_raised();
-                let _ = win.on_window_event(|event| {
-                    if matches!(event, tauri::WindowEvent::Focused(true)) {
-                        single_instance::allow_being_raised();
+                let target = win.clone();
+                let _ = win.on_window_event(move |event| match event {
+                    // 每次窗口拿到焦点就放开前台切换限制，让第二个实例能把本窗口顶上来
+                    // （前台锁策略会静默拒绝后台进程的 SetForegroundWindow）。
+                    tauri::WindowEvent::Focused(true) => single_instance::allow_being_raised(),
+                    // 关闭按钮默认只是收进托盘；真退出走托盘菜单（可在安全设置里改回直接退出）
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        if tray::close_to_tray() {
+                            api.prevent_close();
+                            let _ = target.hide();
+                        }
                     }
+                    _ => {}
                 });
             }
+
+            tray::build(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -399,6 +418,7 @@ pub fn run() {
             restore_backup,
             export_entries,
             import_csv,
+            set_close_to_tray,
             generate_password,
             clipboard::copy_secret
         ])

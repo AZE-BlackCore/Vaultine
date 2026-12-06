@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isDesktop } from './api'
 import type { Entry, EntryPreview, GenOptions, HealthReport, TotpCode, VaultMeta, VaultStatus } from './types'
 import { copyToClipboard } from './format'
+import { readCloseToTray } from './prefs'
 import LockScreen from './components/LockScreen'
 import Sidebar from './components/Sidebar'
 import Topbar from './components/Topbar'
@@ -129,9 +130,9 @@ export default function App() {
     }
   }
 
-  const lockApp = useCallback(async () => {
-    await api.lock()
-    // 锁定时把页面状态清干净，避免解锁后的明文继续留在前端内存里
+  /* 锁屏后要清掉的前端状态。抽出来是因为锁定有两条触发路径：
+     界面上的锁定按钮，和托盘菜单里的「锁定保险库」（那条路径由 Rust 先擦密钥再发事件）。 */
+  const resetAfterLock = useCallback(() => {
     setLocked(true)
     setEntries([])
     setReport(null)
@@ -144,11 +145,43 @@ export default function App() {
     setQuery('')
     setSettingsOpen(false)
     setPortabilityOpen(false)
+  }, [])
+
+  const lockApp = useCallback(async () => {
+    await api.lock()
+    // 锁定时把页面状态清干净，避免解锁后的明文继续留在前端内存里
+    resetAfterLock()
     try {
       await navigator.clipboard.writeText('')
     } catch {
       /* 清不掉就算了，不能因为剪贴板权限阻塞锁定 */
     }
+  }, [resetAfterLock])
+
+  /* 托盘菜单「锁定保险库」：密钥已经在 Rust 侧擦掉了，这里只清界面 */
+  useEffect(() => {
+    if (!isDesktop) return
+    let unlisten: (() => void) | undefined
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) => listen('vault-locked', () => resetAfterLock()))
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {
+        /* 事件通道不可用时，用户仍可用界面上的锁定按钮 */
+      })
+    return () => {
+      gone = true
+      unlisten?.()
+    }
+  }, [resetAfterLock])
+
+  /* 把「关闭窗口时收进托盘」的偏好推给 Rust：点关闭按钮的是系统，前端等不到那一刻 */
+  useEffect(() => {
+    if (!isDesktop) return
+    void api.setCloseToTray(readCloseToTray())
   }, [])
 
   /* 空闲 10 分钟自动锁定（密码管理器基本要求：离开座位不该一直敞着） */

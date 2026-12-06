@@ -389,6 +389,19 @@ export const api = {
   },
 
   /**
+   * 关闭窗口时是否收进托盘。偏好存在 localStorage，启动时推给 Rust，
+   * 因为「点关闭按钮」这件事发生在 Rust 侧，前端等不到那一刻。
+   */
+  async setCloseToTray(enabled: boolean): Promise<void> {
+    if (!isDesktop) return
+    try {
+      await invoke('set_close_to_tray', { enabled })
+    } catch {
+      /* 设置失败不影响其他功能，退回默认（收进托盘） */
+    }
+  },
+
+  /**
    * 敏感文本复制：写入与到期清除都在 Rust 侧完成，清除前比对内容，
    * 不会像 WebView 那样「读不到就无条件清空」而误伤用户后来复制的内容。
    */
