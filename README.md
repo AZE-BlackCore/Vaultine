@@ -13,13 +13,13 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 建库 / 解锁 / 锁定 | 主密码派生文件密钥，解锁后明文只在本进程内存里；空闲 10 分钟自动锁 |
 | 条目管理 | 标题、账号、密码、网址、备注、标签、收藏，支持新建 / 编辑 / 删除 |
 | TOTP | 内置 RFC 6238 计算，验证码按 30 秒刷新，不依赖外部库 |
-| 密码生成器 | 长度与字符集可选，随机源来自 Rust 侧 CSPRNG |
+| 密码生成器 | 长度与字符集可选，随机源来自 Rust 侧 CSPRNG；扩展复用同一份实现 |
 | 健康检查 | 统计弱密码、重复密码、长期未改、缺 TOTP 的条目 |
 | 更换主密码 | 顶栏齿轮 → 安全设置；旧密码必须校验（锁定态、解锁态都一样），换完旧密码即刻失效 |
 | 历史版本回滚 | 每次保存前把上一版整份留进 `history/`（最多 5 份），可在安全设置里一键退回 |
 | 导入 / 导出 | 导出 CSV / JSON（默认不含密码，含密码须显式开关）；导入常见中英文表头的 CSV，按「标题 + 账号」判重 |
 | 托盘常驻 | 关闭窗口默认收进托盘（可改成直接退出），托盘菜单：显示窗口 / 锁定保险库 / 退出 |
-| 浏览器插件（Chromium） | 在登录页一键填充；新登录可存回保险库（须桌面端确认）。密码只在本机流转，见「五、浏览器插件」 |
+| 浏览器插件（Chromium） | 在登录页一键填充；新登录可存回保险库（须桌面端确认）；注册页可生成强密码并填入。密码只在本机流转，见「五、浏览器插件」 |
 | WebDAV 同步 | 整份加密文件与远端对比后上传 / 下载，冲突时让你选方向而不是替你决定。只传密文，见「六、WebDAV 同步」 |
 | 桌面交互 | 无边框窗口、自绘标题栏、列表 / 详情双栏；≤860px 自动切移动布局 |
 | 纯浏览器演示 | `npm run dev` 下不依赖 Rust，用内存 mock 走通全部界面（标注「演示模式」） |
@@ -37,8 +37,8 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度） | ✅ 已实现，21 个单测 + 26 项端到端实测 |
 | Tauri IPC 命令层（25 个命令，含 `clipboard::copy_secret` 与 5 个同步命令） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
-| 浏览器扩展 `extension/`（MV3，Chromium，0.2.0） | ✅ 代码完成；手动填充已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
-| 构建（debug + release）与 75 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| 浏览器扩展 `extension/`（MV3，Chromium，0.3.0） | ✅ 代码完成；手动填充、生成密码已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
+| 构建（debug + release）与 85 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | S3 / 对象存储、定时自动同步、Windows Hello、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
@@ -77,6 +77,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 │   ├── bridge-selftest.mjs  # 模拟浏览器，直连 bridge 验证协议
 │   ├── fake-webdav.mjs      # 本地假 WebDAV（PROPFIND/GET/PUT/MKCOL + Basic 认证），用于同步实测
 │   ├── sync-e2e.mjs         # 同步端到端实测：真跑桌面端 + 假 DAV，26 项检查
+│   ├── generate-selftest.mjs # 生成密码端到端实测：真跑桌面端 + bridge，18 项检查
 │   ├── cdp-eval.mjs         # 对运行中的 WebView2 执行 JS（调试 IPC / 布局）
 │   └── cdp-shot.mjs         # 通过 CDP 截图（须旧版 --headless + --force-device-scale-factor=1）
 ├── docs/                    # 架构、格式规范、构建记录、安全审计、截图
@@ -103,7 +104,7 @@ npm run build        # tsc --noEmit + vite build
 Rust 侧，在项目根执行（`vaultine` 是 workspace 成员）：
 
 ```powershell
-cargo test -p vault_crypto -p vault_core -p vault_bridge -p vault_sync   # 单元测试（75 个）
+cargo test -p vault_crypto -p vault_core -p vault_bridge -p vault_sync   # 单元测试（85 个）
 cargo build -p vaultine --release          # 正式版编译
 cargo build -p vault_bridge --release      # 浏览器桥（须与 vaultine.exe 同目录）
 ```
@@ -217,10 +218,18 @@ npx tauri build --bundles nsis
 - **按站点自动填充**（默认关）：在弹窗底部打开「此站点自动填充」后，下次打开这个域名时账号密码会
   自动填进登录框。只填顶层页面、只在精确匹配的条目**恰好一条**时填、锁定时静默不填。
 
+- **生成密码**：弹窗底部「生成密码」→ 在注册 / 改密页当场生成一个强密码，可复制或直接「填入本页」。
+  生成由桌面端的 `BCryptGenRandom` 完成（和桌面端生成器是同一份实现），扩展不自己造随机数，也不缓存密码。
+  锁定时同样可用——它不读保险库。只填空的密码框，不覆盖你已经输入的内容。
+
 自动填充默认关闭是有意为之：密码一旦填进页面就在 DOM 里，页面自己的脚本能读到。手动填充把暴露窗口
 限制在「点的那几秒」，自动填充会扩大到「打开这个站点之后」。所以由用户按站点逐个决定，而不是全局打开。
 代价是扩展需要 `host_permissions`（可读取所有页面）——这是「页面加载时就知道该不该填」的必要条件，
 `activeTab` 覆盖不了。开启后可在弹窗里随时关掉。
+
+![扩展弹窗：条目与两个入口](docs/screenshots/extension-popup-main.png)
+
+![扩展弹窗：生成密码](docs/screenshots/extension-generator.png)
 
 **域名匹配用 Public Suffix List 算 eTLD+1**，不是字符串包含：`https://github.com.evil.com` 的
 registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http` 页面允许填充（会标红提示
@@ -328,6 +337,8 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 15. 同步凭据用 DPAPI 绑定当前 Windows 用户，换机器或换账号后要重新填一次应用密码；
     `sync.json` 里的地址与远端文件名会随之迁移，密码不会。
 16. 同步没有后台任务：只在点「立即同步」时联网，关掉应用就不会同步。
+17. 扩展的「生成密码 → 填入本页」没有在真实注册页验证过：协议链路与弹窗布局已实测，
+    但真实表单的怪癖（多步骤注册、iframe 内的表单、框架对 `input` 事件的额外校验）只能在真机撞。
 
 ## 九、界面
 

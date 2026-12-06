@@ -237,3 +237,86 @@ label {
   border-color:rgba(53,196,138,.5);color:var(--ok);
   background:rgba(53,196,138,.12);
 }
+
+/* ---------- 生成密码 ---------- */
+
+.gen {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.gen-value {
+  display: block;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0c1016;
+  font: 600 14px/1.45 "Cascadia Mono", "Consolas", ui-monospace, monospace;
+  letter-spacing: 0.4px;
+  /* 长密码要能整段看到再决定用不用，折行比横向滚动好 */
+  word-break: break-all;
+  user-select: all;
+}
+
+.gen-meta {
+  font-size: 11px;
+  color: var(--text-2);
+  /* 生成过程中高度会跳，留一行位置避免面板上下抖 */
+  min-height: 16px;
+}
+
+.gen-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.gen-len {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.gen-len input {
+  width: 58px;
+  margin: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #0c1016;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+.gen-check {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.gen-check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.gen-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.gen-actions button {
+  flex: 1;
+}

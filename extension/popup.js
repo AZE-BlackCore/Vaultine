@@ -193,6 +193,7 @@ async function bootstrap() {
       btn.textContent = '已唤起，解锁后回来';
     };
     main.appendChild(btn);
+    renderFooter({ save: false });
     return;
   }
 
@@ -346,11 +347,22 @@ async function doFill(hit, btn) {
 
 /* ---------- 保存新凭据 ---------- */
 
-function renderFooter() {
+/**
+ * 底部按钮。
+ * 锁定时仍然保留「生成密码」：生成不读保险库，也不需要解锁，
+ * 而用户最需要它的时刻（在注册页设新密码）恰好可能是离家前锁定之后。
+ */
+function renderFooter({ save = true } = {}) {
   clear(footer);
-  const save = el('button', null, '保存此页面的账号');
-  save.onclick = () => void startSave();
-  footer.appendChild(save);
+  const gen = el('button', null, '生成密码');
+  gen.onclick = () => void showGenerator();
+  footer.appendChild(gen);
+
+  if (!save) return;
+
+  const saveBtn = el('button', null, '保存此页面的账号');
+  saveBtn.onclick = () => void startSave();
+  footer.appendChild(saveBtn);
 }
 
 async function startSave() {
@@ -450,6 +462,197 @@ async function submitSave(username, password, okBtn, cancelBtn) {
 function flash(msg) {
   const b = banner(msg);
   setTimeout(() => b.remove(), 3200);
+}
+
+/* ---------- 生成密码 ---------- */
+/*
+ * 随机数在桌面端生成，扩展只负责显示与填入。这不是为了省事：
+ * 扩展里跑的是网页同环境能碰到的 JS，自己造随机数既不该相信、也没法和桌面端的生成口径对齐。
+ */
+
+const GEN_DEFAULT = { length: 20, upper: true, lower: true, digits: true, symbols: true };
+
+async function loadGenSpec() {
+  const got = await chrome.storage.local.get('gen');
+  return { ...GEN_DEFAULT, ...(got.gen || {}) };
+}
+
+async function saveGenSpec(spec) {
+  await chrome.storage.local.set({ gen: spec });
+}
+
+/** 填入「新密码」框：优先写空的密码框（注册页通常是「密码 + 确认密码」两个）。 */
+function fillGenerated(password) {
+  const visible = (node) =>
+    node.offsetParent !== null && !node.disabled && !node.readOnly && node.type !== 'hidden';
+
+  const passes = [...document.querySelectorAll('input[type="password"]')].filter(visible);
+  if (passes.length === 0) {
+    return { filled: 0, reason: 'no_password_field' };
+  }
+
+  const nativeSetter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value',
+  ).set;
+  const setValue = (node, value) => {
+    nativeSetter.call(node, value);
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
+  // 只写空框：页面上已经有内容的密码框可能是用户正在输入的登录密码，
+  // 覆盖掉会让人莫名其妙地登录失败，而这个操作没有撤销。
+  const empty = passes.filter((p) => !p.value);
+  if (empty.length === 0) {
+    return { filled: 0, reason: 'already_filled' };
+  }
+  for (const p of empty) setValue(p, password);
+  empty[0].focus();
+  return { filled: empty.length, total: passes.length };
+}
+
+async function showGenerator() {
+  clear(footer);
+  const back = el('button', null, '返回');
+  // 回到 bootstrap 而不是 showMatches：用户可能是从锁定态点进来的，那时没有匹配结果可回
+  back.onclick = () => void bootstrap();
+  footer.appendChild(back);
+
+  clear(main);
+  const spec = await loadGenSpec();
+  let current = '';
+
+  const box = el('div', 'gen');
+  const value = el('code', 'gen-value', '生成中…');
+  box.appendChild(value);
+
+  const meta = el('div', 'gen-meta');
+  box.appendChild(meta);
+
+  // 长度与字符集：改完立刻重新生成，少一次点击
+  const opts = el('div', 'gen-opts');
+
+  const lenWrap = el('label', 'gen-len');
+  lenWrap.appendChild(document.createTextNode('长度'));
+  const lenInput = document.createElement('input');
+  lenInput.type = 'number';
+  lenInput.min = '8';
+  lenInput.max = '128';
+  lenInput.value = String(spec.length);
+  lenWrap.appendChild(lenInput);
+  opts.appendChild(lenWrap);
+
+  const classes = [
+    ['upper', '大写'],
+    ['lower', '小写'],
+    ['digits', '数字'],
+    ['symbols', '符号'],
+  ];
+  const boxes = {};
+  for (const [key, text] of classes) {
+    const lab = el('label', 'gen-check');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = Boolean(spec[key]);
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode(text));
+    opts.appendChild(lab);
+    boxes[key] = cb;
+  }
+  box.appendChild(opts);
+
+  const actions = el('div', 'gen-actions');
+  const fillBtn = el('button', 'primary small', '填入本页');
+  const copyBtn = el('button', 'small', '复制');
+  const againBtn = el('button', 'small', '换一个');
+  actions.append(fillBtn, copyBtn, againBtn);
+  box.appendChild(actions);
+
+  box.appendChild(
+    el('div', 'note', '密码由桌面端的系统随机源生成，扩展不自己造随机数，也不缓存它。'),
+  );
+  main.appendChild(box);
+
+  function readSpec() {
+    const n = Number.parseInt(lenInput.value, 10);
+    return {
+      length: Number.isFinite(n) ? n : GEN_DEFAULT.length,
+      upper: boxes.upper.checked,
+      lower: boxes.lower.checked,
+      digits: boxes.digits.checked,
+      symbols: boxes.symbols.checked,
+    };
+  }
+
+  async function regenerate() {
+    const s = readSpec();
+    value.textContent = '生成中…';
+    meta.textContent = '';
+    const r = await request({
+      op: 'generate',
+      url: pageUrl,
+      length: s.length,
+      upper: s.upper,
+      lower: s.lower,
+      digits: s.digits,
+      symbols: s.symbols,
+    });
+    if (!r.ok) {
+      value.textContent = '生成失败';
+      meta.textContent = r.error?.message || '桌面端没有返回密码';
+      current = '';
+      return;
+    }
+    current = r.data.password;
+    value.textContent = current;
+    // 长度被夹紧时界面要跟着说实话，否则用户看到 200 却只拿到 128 位
+    meta.textContent = `${r.data.length} 位 · 约 ${r.data.bits} bit · ${r.data.pool} 种字符`;
+    await saveGenSpec(s);
+  }
+
+  lenInput.onchange = () => void regenerate();
+  for (const cb of Object.values(boxes)) cb.onchange = () => void regenerate();
+  againBtn.onclick = () => void regenerate();
+
+  copyBtn.onclick = async () => {
+    if (!current) return;
+    await navigator.clipboard.writeText(current);
+    copyBtn.textContent = '已复制';
+    setTimeout(() => (copyBtn.textContent = '复制'), 1500);
+  };
+
+  fillBtn.onclick = async () => {
+    if (!current) {
+      flash('还没有生成密码。');
+      return;
+    }
+    fillBtn.disabled = true;
+    fillBtn.textContent = '填入中…';
+    let result;
+    try {
+      result = await runInPage(fillGenerated, [current]);
+    } catch (e) {
+      fillBtn.disabled = false;
+      fillBtn.textContent = '填入本页';
+      flash(`这个页面不允许脚本填充：${e.message}`);
+      return;
+    }
+    if (!result?.filled) {
+      fillBtn.disabled = false;
+      fillBtn.textContent = '填入本页';
+      flash(
+        result?.reason === 'no_password_field'
+          ? '页面上没有找到密码输入框。先点开注册 / 改密码表单再试。'
+          : '密码框里已经有内容了，没有覆盖。先清空再试。',
+      );
+      return;
+    }
+    fillBtn.textContent = `已填入 ${result.filled} 个框`;
+    setTimeout(() => window.close(), 400);
+  };
+
+  await regenerate();
 }
 
 bootstrap().catch((e) => {

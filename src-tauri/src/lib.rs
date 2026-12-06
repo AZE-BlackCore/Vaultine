@@ -242,43 +242,12 @@ fn restore_backup(state: State<'_, AppState>, name: String) -> Result<(), String
     Ok(())
 }
 
-/// 密码生成：拒绝采样保证均匀分布。
+/// 密码生成。实现放在 `vault_core::generator`，浏览器扩展走桥时用的是同一份——
+/// 两处各写一套会让「同一个生成器」在两边产出不同口径的密码。
 #[tauri::command(rename_all = "snake_case")]
 fn generate_password(length: usize, upper: bool, lower: bool, digits: bool, symbols: bool) -> Result<String, String> {
-    const UPPER: &str = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-    const LOWER: &str = "abcdefghijkmnopqrstuvwxyz";
-    const DIGITS: &str = "23456789";
-    const SYMBOLS: &str = "!@#$%^&*()-_=+[]{}:,.?";
-    let mut pool = String::new();
-    if upper {
-        pool.push_str(UPPER);
-    }
-    if lower {
-        pool.push_str(LOWER);
-    }
-    if digits {
-        pool.push_str(DIGITS);
-    }
-    if symbols {
-        pool.push_str(SYMBOLS);
-    }
-    if pool.is_empty() {
-        pool.push_str(LOWER);
-    }
-    let len = length.clamp(8, 128);
-    let chars: Vec<char> = pool.chars().collect();
-    let n = chars.len() as u32;
-    let limit = u32::MAX - (u32::MAX % n);
-    let mut out = String::with_capacity(len);
-    while out.chars().count() < len {
-        let b = vault_crypto::random_bytes::<4>().map_err(err)?;
-        let v = u32::from_le_bytes(b);
-        if v >= limit {
-            continue;
-        }
-        out.push(chars[(v % n) as usize]);
-    }
-    Ok(out)
+    let spec = vault_core::GenSpec { length, upper, lower, digits, symbols };
+    vault_core::generate(&spec).map_err(err)
 }
 
 /// 导出为 CSV / JSON 文件。`include_secrets=false` 时密码与 TOTP 密钥不落盘。

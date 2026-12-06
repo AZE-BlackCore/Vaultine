@@ -158,5 +158,14 @@ fn log(msg: &str) {
 /// 让编译器检查：新增 op 时必须同步想清楚 bridge 侧是否要特殊处理。
 #[allow(dead_code)]
 fn _op_is_forwarded(op: &Op) -> bool {
-    matches!(op, Op::Ping | Op::Status | Op::Match { .. } | Op::Fill { .. } | Op::Totp { .. } | Op::Save { .. })
+    matches!(
+        op,
+        Op::Ping
+            | Op::Status
+            | Op::Match { .. }
+            | Op::Fill { .. }
+            | Op::Totp { .. }
+            | Op::Save { .. }
+            | Op::Generate { .. }
+    )
 }

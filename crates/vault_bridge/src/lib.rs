@@ -44,6 +44,26 @@ pub enum Op {
     Totp { url: String, entry_id: String },
     /// 保存新凭据：不走自动写入，进桌面端确认队列
     Save { url: String, username: String, password: String, title: Option<String> },
+    /// 生成一个新密码。注册 / 改密页上要用，因此**不要求保险库解锁**：
+    /// 它不读库里任何东西，只调用 CSPRNG，锁定状态下也能用。
+    ///
+    /// 各字段都是可选的：缺省沿用桌面端的默认值（20 位、四类全开），
+    /// 让「不传参数」也有确定行为，而不是让扩展自己抄一份默认值。
+    /// `url` 只用于限速与日志对照，可以是任意页面（含 `chrome://` 之外的空值）。
+    Generate {
+        #[serde(default)]
+        url: Option<String>,
+        #[serde(default)]
+        length: Option<usize>,
+        #[serde(default)]
+        upper: Option<bool>,
+        #[serde(default)]
+        lower: Option<bool>,
+        #[serde(default)]
+        digits: Option<bool>,
+        #[serde(default)]
+        symbols: Option<bool>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,5 +200,30 @@ mod tests {
         let s = serde_json::to_string(&r).unwrap();
         assert!(s.contains("\"ok\":false"));
         assert!(!s.contains("data"));
+    }
+
+    #[test]
+    fn generate_accepts_empty_and_full_payload() {
+        let bare: Request = serde_json::from_str(r#"{"id":"g","op":"generate"}"#).unwrap();
+        match bare.op {
+            Op::Generate { url, length, upper, lower, digits, symbols } => {
+                assert!(url.is_none() && length.is_none() && upper.is_none());
+                assert!(lower.is_none() && digits.is_none() && symbols.is_none());
+            }
+            _ => panic!("op 解析错了"),
+        }
+
+        let full: Request = serde_json::from_str(
+            r#"{"id":"g2","op":"generate","url":"https://a.com","length":32,"upper":true,"lower":false,"digits":true,"symbols":false}"#,
+        )
+        .unwrap();
+        match full.op {
+            Op::Generate { length, lower, symbols, .. } => {
+                assert_eq!(length, Some(32));
+                assert_eq!(lower, Some(false));
+                assert_eq!(symbols, Some(false));
+            }
+            _ => panic!("op 解析错了"),
+        }
     }
 }

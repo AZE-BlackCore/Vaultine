@@ -28,6 +28,11 @@ use crate::AppState;
 /// 定 10 而不是 60：正常用户一分钟手动填两次已经算多，被脚本刷时这个闸能立刻看出来。
 const RATE_LIMIT_PER_MINUTE: usize = 10;
 
+/// 生成密码的配额，比取密码宽得多。理由：生成不返回任何已存秘密，被刷的代价只是
+/// 几十微秒的 CSPRNG；而用户在注册页连点「换一个」十几次是正常行为，
+/// 用 10 次/分钟的闸会让人以为功能坏了。
+const GENERATE_PER_MINUTE: usize = 60;
+
 /// 保存确认的等待上限。超过就放弃，让扩展显示「桌面端没有响应」，
 /// 而不是把请求一直挂在内存里等一个可能永远不来的点击。
 const SAVE_CONFIRM_TIMEOUT: Duration = Duration::from_secs(60);
@@ -56,11 +61,17 @@ impl BridgeState {
 
     /// 记一次敏感调用，超限返回 false。窗口按滑动 60 秒算。
     fn allow(&self, origin: &str) -> bool {
+        self.allow_n(origin, RATE_LIMIT_PER_MINUTE)
+    }
+
+    /// 同上，但配额可指定。生成密码走自己的配额，不占用填充的额度——
+    /// 两条路径的敏感度差一个数量级，共用一个桶会让「生成一次再填一次」互相挤。
+    fn allow_n(&self, key: &str, limit: usize) -> bool {
         let Ok(mut map) = self.hits.lock() else { return false };
         let now = Instant::now();
-        let list = map.entry(origin.to_string()).or_default();
+        let list = map.entry(key.to_string()).or_default();
         list.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
-        if list.len() >= RATE_LIMIT_PER_MINUTE {
+        if list.len() >= limit {
             return false;
         }
         list.push(now);
@@ -231,6 +242,19 @@ fn dispatch(app: &AppHandle, req: Request) -> Response {
                 Err((code, msg)) => Response::err(id, &code, msg),
             }
         }
+        Op::Generate { url, length, upper, lower, digits, symbols } => {
+            let spec = vault_core::GenSpec {
+                length: length.unwrap_or(vault_core::generator::DEFAULT_LEN),
+                upper: upper.unwrap_or(true),
+                lower: lower.unwrap_or(true),
+                digits: digits.unwrap_or(true),
+                symbols: symbols.unwrap_or(true),
+            };
+            match do_generate(app, url.as_deref(), &spec) {
+                Ok(v) => Response::ok(id, v),
+                Err((code, msg)) => Response::err(id, &code, msg),
+            }
+        }
     }
 }
 
@@ -325,6 +349,28 @@ fn do_totp(app: &AppHandle, url: &str, entry_id: &str) -> Result<serde_json::Val
             None => Err(fail("no_totp", "该条目没有配置验证码")),
         }
     })
+}
+
+/// 生成密码。**不检查解锁状态**：这里不碰保险库，只调 CSPRNG，
+/// 锁定（用户离开座位）时不给生成没有任何安全收益，却会让注册流程卡住。
+///
+/// 关键点是返回值里只有「刚生成的这一串」，没有任何库里已有的东西——
+/// 所以即使被恶意页面刷，它也拿不到比自己在本地 random 更多的东西。
+fn do_generate(app: &AppHandle, url: Option<&str>, spec: &vault_core::GenSpec) -> Result<serde_json::Value, Fail> {
+    let host = url.and_then(parse_site).map(|s| s.host).unwrap_or_else(|| "unknown".to_string());
+    let state = app.state::<BridgeState>();
+    if !state.allow_n(&format!("gen:{host}"), GENERATE_PER_MINUTE) {
+        return Err(fail("rate_limited", "生成过于频繁，请稍后再试"));
+    }
+    let password = vault_core::generate(spec).map_err(|e| fail("internal", e.to_string()))?;
+    Ok(json!({
+        "password": password,
+        "length": password.chars().count(),
+        "pool": spec.pool_len(),
+        // 界面用它显示「约 xx bit」，只是个相对参考，不是安全承诺
+        "bits": spec.bits().round() as i64,
+        "host": host,
+    }))
 }
 
 fn do_save(
