@@ -36,18 +36,28 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 
-# ---- 工具链：本机 PATH 里没有 cargo / node，必须显式定位 ----
-$cargo = 'C:\Software\rust\cargo\bin\cargo.exe'
-$audit = 'C:\Software\rust\cargo\bin\cargo-audit.exe'
-$node = 'C:\Software\nodejs\node.exe'
-$npm = 'C:\Software\nodejs\npm.cmd'
-$mingw = 'E:\AZE-BlackCore-Agent\16-Tools\xpack-tools\xpack-mingw-w64-gcc-15.2.0-2\bin'
-foreach ($p in @($cargo, $node, $npm)) {
-    if (-not (Test-Path -LiteralPath $p)) { throw "找不到工具：$p" }
+# ---- 工具链 ----
+# 优先用 PATH 里的工具。下面的固定路径只在本机生效（这台机器的 cargo / node 没进 PATH），
+# 换机器时只要工具在 PATH 中，这段回退逻辑不会参与。
+function Find-Tool([string]$name, [string]$fallback) {
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    if ($fallback -and (Test-Path -LiteralPath $fallback)) { return $fallback }
+    throw "找不到 $name：请先安装，或把它加入 PATH"
 }
-$env:PATH = "$mingw;$env:PATH"
-$env:CARGO_HOME = 'C:\Software\rust\cargo'
-$env:RUSTUP_HOME = 'C:\Software\rust\rustup'
+
+$cargo = Find-Tool 'cargo' 'C:\Software\rust\cargo\bin\cargo.exe'
+$node = Find-Tool 'node' 'C:\Software\nodejs\node.exe'
+$npm = Find-Tool 'npm' 'C:\Software\nodejs\npm.cmd'
+# cargo-audit 是可选依赖：缺失时只告警，不中断流程
+$audit = $null
+try { $audit = Find-Tool 'cargo-audit' 'C:\Software\rust\cargo\bin\cargo-audit.exe' } catch { }
+
+# 本机专属的链接器与 rustup 目录，存在才生效
+$mingw = 'E:\AZE-BlackCore-Agent\16-Tools\xpack-tools\xpack-mingw-w64-gcc-15.2.0-2\bin'
+if (Test-Path -LiteralPath $mingw) { $env:PATH = "$mingw;$env:PATH" }
+if (Test-Path -LiteralPath 'C:\Software\rust\cargo') { $env:CARGO_HOME = 'C:\Software\rust\cargo' }
+if (Test-Path -LiteralPath 'C:\Software\rust\rustup') { $env:RUSTUP_HOME = 'C:\Software\rust\rustup' }
 
 $script:failed = 0
 $script:warned = 0
@@ -142,7 +152,7 @@ Section '5/7 依赖漏洞扫描'
 if ($SkipAudit) {
     Warn '已按参数跳过（正式发版不要跳）'
 } else {
-    if (-not (Test-Path -LiteralPath $audit)) {
+    if (-not $audit) {
         Warn 'cargo-audit 未安装' 'cargo install cargo-audit --locked'
     } else {
         Push-Location -LiteralPath $root

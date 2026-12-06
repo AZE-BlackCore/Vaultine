@@ -1,6 +1,6 @@
 # Vaultine · 本地优先的密码管理器
 
-> 版本 **0.1.0**（开发中）｜ 单元编号 `02-PersonalProjects/02-AppProjects/23-Vaultine`
+> 版本 **0.1.0**（开发中）｜ 仓库 `git@gitcode.com:AZE-BlackCore/Vaultine.git`
 > 技术栈：Tauri 2 + Rust（Argon2id / ChaCha20-Poly1305）+ React 18 + TypeScript + Vite
 
 Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据源是磁盘上的单个加密 `.vault` 文件，
@@ -29,7 +29,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | `crates/vault_core`（.vault 格式、条目 CRUD、快照、健康检查、TOTP） | ✅ 已实现，20 个单测 |
 | Tauri IPC 命令层（14 个命令） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器） | ✅ 已实现，桌面与移动布局 |
-| 本机构建（debug + release）与 26 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| 构建（debug + release）与 26 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | 云端同步（WebDAV / S3）、Windows Hello、浏览器扩展 | ⏳ 二期，界面已占位 |
 
@@ -64,6 +64,9 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 
 ## 四、开发与构建
 
+前置：Node ≥ 18、Rust 稳定版（`rust-toolchain.toml` 已固定 channel，rustup 会自动切换）、
+以及一套 C 工具链（MSVC 或 MinGW 任选其一，需在 `PATH` 中）。
+
 前端：
 
 ```powershell
@@ -73,24 +76,23 @@ npm run tauri:dev    # 桌面端联调（Vite 热更新 + Tauri 窗口）
 npm run build        # tsc --noEmit + vite build
 ```
 
-Rust 侧。本机 PATH 里没有 `cargo` / `node`，且需要 MinGW 的链接器，必须显式指定：
+Rust 侧，在项目根执行（`vaultine` 是 workspace 成员）：
 
 ```powershell
-$root='E:\AZE-BlackCore-Agent\02-PersonalProjects\02-AppProjects\23-Vaultine'
-$env:PATH="E:\AZE-BlackCore-Agent\16-Tools\xpack-tools\xpack-mingw-w64-gcc-15.2.0-2\bin;$env:PATH"
-$env:CARGO_HOME='C:\Software\rust\cargo'; $env:RUSTUP_HOME='C:\Software\rust\rustup'
-$cargo='C:\Software\rust\cargo\bin\cargo.exe'
-
-# 日常单测（进 build-debug，图快）
-$env:CARGO_TARGET_DIR="$root\build-debug\target"; & $cargo test -p vault_crypto -p vault_core
-# 发版前全量单测（进 build-test，不复用开发增量产物）
-$env:CARGO_TARGET_DIR="$root\build-test\target";  & $cargo test -p vault_crypto -p vault_core
-# 正式版编译（进 build）
-$env:CARGO_TARGET_DIR="$root\build\target";       & $cargo build -p vaultine --release
+cargo test -p vault_crypto -p vault_core   # 单元测试
+cargo build -p vaultine --release          # 正式版编译
 ```
 
-构建目录按 `00-规范/BUILD_DIR_RULES.md`：`build-debug` 开发自测、`build-test` 发版前全量测试、
-`build` 出正式产物、`release` 是唯一发包出口。**当前阶段不推送远端。**
+构建产物目录由 `CARGO_TARGET_DIR` 控制。本项目约定三个并列目录，避免开发增量产物污染发版构建：
+`build-debug`（日常开发编译）、`build-test`（发版前全量测试）、`build`（正式版编译）。
+`scripts/preflight.ps1` 会自动设置，手动编译时也可自行指定：
+
+```powershell
+$env:CARGO_TARGET_DIR="$PWD\build\target"
+cargo build -p vaultine --release
+```
+
+`release/` 是唯一的发包出口，里面的包只能由 `build` 的产物打出。
 
 ### 发版：一条命令
 
@@ -101,22 +103,28 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 
 依次做七件事：①三处版本号一致性 ②`tsc --noEmit` + `vite build` ③`build-test` 下全量单测
 ④`build` 下 release 编译并断言零告警 ⑤`cargo audit` + `npm audit` ⑥签名状态检查 ⑦可选打包。
+脚本按名字在 `PATH` 里找 `cargo` / `node` / `npm` / `cargo-audit`，找不到时才回退到脚本顶部记录的
+本地固定路径，所以换机器只要工具在 `PATH` 中就能直接用。
 
 依赖扫描有三个坑已经踩过并写进脚本：`cargo-audit` 要在 workspace 根跑（`Cargo.lock` 在那儿，
 在 `src-tauri` 里跑报 `Couldn't load Cargo.lock`）；它的 `--json` 必须重定向到文件再解析
 （stderr 上的进度信息一合并就把 JSON 弄坏）；`npm audit` 必须显式加 `--registry=https://registry.npmjs.org`
 （npmmirror 不实现该接口会返回 404）。拉不到 advisory-db 时脚本退到本地缓存并明确告警，不会静默跳过。
 
-### 本机构建踩坑记录（Windows + GNU 工具链）
+打出来的便携包留在 `release/`，**不入库**；对外分发的包走 GitCode Release 附件，配合 `SHA256SUMS.txt` 校验。
 
-1. **工具链版本**：本机默认 `1.87.0-x86_64-pc-windows-gnu` 低于 `tauri-utils 2.11` 要求的 1.92，
-   项目根 `rust-toolchain.toml` 已固定 `channel = "stable"`（实测 1.100.1），只对本项目生效。
+### 构建踩坑记录
+
+这几条是在 Windows + GNU 工具链上实际撞到的，换环境前值得先看一眼：
+
+1. **工具链版本**：某些环境自带的 `rustc` 版本低于 `tauri-utils 2.11` 要求的 1.92，
+   而报错信息不会直说。项目根 `rust-toolchain.toml` 固定了 `channel = "stable"`，rustup 会在本目录自动切换。
 2. **crate-type 只用 rlib**：`src-tauri/Cargo.toml` 中 `crate-type = ["rlib"]`。mingw 链接 cdylib 会报
    `export ordinal too large`，桌面端不需要 staticlib/cdylib（那是移动端用的）。
 3. **必须启用 custom-protocol**：`default = ["custom-protocol"]`，否则 exe 会去连 `localhost` 开发服务器，
    界面显示「拒绝连接」。
 4. **CSP 与内联样式**：`tauri.conf.json` 的 `style-src` 需保留 `'unsafe-inline'`，Vite 注入的样式才能生效。
-5. **不要在 setup 里运行时改窗口尺寸**：200% DPI 下会被压成 3×3，尺寸一律交给 `tauri.conf.json`。
+5. **不要在 setup 里运行时改窗口尺寸**：高 DPI（如 200%）下会被压成 3×3，尺寸一律交给 `tauri.conf.json`。
 
 ## 五、数据与安全模型
 
@@ -147,7 +155,7 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 2. Windows Hello / Touch ID 未接入，解锁按钮为禁用态。
 3. 导入 KeePass `.kdbx`、导出功能未实现。
 4. 浏览器 `npm run dev` 下为内存 mock（标题栏显示「演示模式」），数据不落盘。
-5. 本机 Rust 为 GNU 工具链：桌面 exe（debug / release）已实测可启动，NSIS 安装包尚未实测。
+5. 当前构建基于 GNU 工具链（`x86_64-pc-windows-gnu`）：桌面 exe（debug / release）已实测可启动，NSIS 安装包尚未实测。
 6. 解锁后的增删改查、TOTP 秒级刷新等交互只做了逻辑与单测验证，尚未在真机上完整人工点测。
    单实例唤起和剪贴板到期清除已单独实测通过。
 7. 无边框窗口目前是直角，未做 Windows 11 圆角。
