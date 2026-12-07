@@ -380,6 +380,20 @@ export const api = {
     await invoke('lock_vault')
   },
 
+  /**
+   * 上报一次「用户有动作」。Rust 侧的空闲看门狗据此判断要不要自动锁定。
+   *
+   * 调用方自己节流（见 App.tsx）：这个接口每有鼠标移动就打一次 IPC 没有意义。
+   */
+  async touchActivity(): Promise<void> {
+    if (!isDesktop) return
+    try {
+      await invoke('touch_activity')
+    } catch {
+      /* 看门狗没跑起来时不影响任何界面行为 */
+    }
+  },
+
   async list(): Promise<EntryPreview[]> {
     if (!isDesktop) return store().map(previewOf)
     return invoke<EntryPreview[]>('list_entries')
@@ -511,6 +525,17 @@ export const api = {
   },
 
   /**
+   * 预览某个历史版本里的条目（标题 / 账号 / 标签，不含密码）。
+   *
+   * 用的是当前会话的文件密钥，所以换过主密码的旧备份会明确报错——那是「旧主密码加密」，
+   * 不是文件坏了。演示模式没有历史版本，直接给一条提示。
+   */
+  async previewBackup(name: string): Promise<EntryPreview[]> {
+    if (!isDesktop) throw new Error('演示模式没有历史版本')
+    return invoke<EntryPreview[]>('backup_preview', { name })
+  },
+
+  /**
    * 导出到用户选定的路径，返回导出条数。
    * `includeSecrets=false` 时后端不会把密码与 TOTP 写进文件。
    */
@@ -580,6 +605,12 @@ export const api = {
   async syncDisconnect(): Promise<SyncStatus> {
     if (!isDesktop) throw new Error('演示模式没有同步')
     return invoke<SyncStatus>('sync_disconnect')
+  },
+
+  /** 设置自动同步间隔（分钟），0 = 只手动。同时解除冲突暂停。 */
+  async syncSetAuto(minutes: number): Promise<SyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<SyncStatus>('sync_set_auto', { minutes })
   },
 
   /* ------------------------------------------------------- Windows Hello */

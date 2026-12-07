@@ -7,7 +7,8 @@
 //! 备份文件本身就是加密的 `.vault`，不重新加密，也不接触明文；
 //! 回滚后如果主密码换过（salt 不同），旧的密钥解不开新文件，必须重新输入主密码。
 
-use crate::vault::{read_header, Result, VaultError};
+use crate::model::EntryPreview;
+use crate::vault::{read_header, Result, Vault, VaultError};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -91,9 +92,19 @@ pub fn list(vault_path: &Path) -> Result<Vec<BackupInfo>> {
     Ok(out)
 }
 
-/// 用某个历史版本覆盖当前库。调用方负责先把内存里的密钥擦掉并强制重新解锁。
-pub fn restore(vault_path: &Path, name: &str) -> Result<()> {
-    // 只接受 history/ 下的纯文件名，挡住 ../ 之类的路径穿越
+/// 只读预览某个历史版本：用**当前**库的密钥解开一份备份，返回条目摘要（不含密码）。
+///
+/// 备份的 salt 与当前文件一致才能解开——换过主密码之后，旧备份属于旧盐，这里会返回
+/// `WrongPassword`，界面据此提示「该版本用旧主密码加密，无法预览」。
+/// 不能为了预览去问用户主密码：解锁过的会话里已经有文件密钥，问密码等于多一次暴露面。
+pub fn preview(vault_path: &Path, name: &str, key: &[u8; 32]) -> Result<Vec<EntryPreview>> {
+    let src = safe_backup_path(vault_path, name)?;
+    let vault = Vault::open_with_key(&src, key)?;
+    vault.previews()
+}
+
+/// 只接受 `history/` 下的纯文件名，挡住 `../` 之类的路径穿越。
+fn safe_backup_path(vault_path: &Path, name: &str) -> Result<PathBuf> {
     if name.is_empty() || name.contains('/') || name.contains('\\') || name.contains("..") {
         return Err(VaultError::BadFormat("备份文件名非法".into()));
     }
@@ -101,6 +112,12 @@ pub fn restore(vault_path: &Path, name: &str) -> Result<()> {
     if !src.exists() {
         return Err(VaultError::NotFound(name.to_string()));
     }
+    Ok(src)
+}
+
+/// 用某个历史版本覆盖当前库。调用方负责先把内存里的密钥擦掉并强制重新解锁。
+pub fn restore(vault_path: &Path, name: &str) -> Result<()> {
+    let src = safe_backup_path(vault_path, name)?;
     // 先确认它确实是合法保险库，别把垃圾复制成主库
     read_header(&src)?;
     // 恢复前也把当前文件留一份：万一恢复错了（点错行），还能退回到刚才那个版本
@@ -176,6 +193,41 @@ mod tests {
         let path = dir.join("v.vault");
         Vault::create(&path, "pw-123456").unwrap();
         assert!(matches!(restore(&path, "../v.vault"), Err(VaultError::BadFormat(_))));
+        assert!(matches!(preview(&path, "../v.vault", &[0u8; 32]), Err(VaultError::BadFormat(_))));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preview_shows_old_entries_and_refuses_after_password_change() {
+        let dir = tmp_dir("preview");
+        let path = dir.join("v.vault");
+        let mut v = Vault::create(&path, "pw-123456").unwrap();
+        v.upsert(Entry::new("旧版本里的条目", "old-user", "p")).unwrap();
+        v.upsert(Entry::new("第二个", "u2", "p")).unwrap();
+        let key = v.key_copy().unwrap();
+        // 再存一次，history 里出现「只有 1 条」的那一版
+        v.upsert(Entry::new("第三个", "u3", "p")).unwrap();
+        drop(v);
+
+        let backups = list(&path).unwrap();
+        let names: Vec<String> = backups.iter().map(|b| b.name.clone()).collect();
+        // 每份备份都应能读出来，且不含密码字段本身
+        let mut counts = Vec::new();
+        for n in &names {
+            counts.push(preview(&path, n, &key).unwrap().len());
+        }
+        assert!(counts.iter().any(|c| *c == 2), "应能看到只有 2 条的那一版：{counts:?}");
+
+        // 换主密码后 salt 变了，旧备份用新密钥解不开
+        let mut v = Vault::open(&path).unwrap();
+        v.unlock("pw-123456").unwrap();
+        v.change_password("pw-123456", "pw-654321").unwrap();
+        let new_key = v.key_copy().unwrap();
+        drop(v);
+        assert!(matches!(
+            preview(&path, &names[0], &new_key),
+            Err(VaultError::WrongPassword)
+        ));
         let _ = fs::remove_dir_all(&dir);
     }
 }

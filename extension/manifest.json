@@ -17,8 +17,13 @@
   ],
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }
@@ -42,5 +47,6 @@
     "32": "icons/32.png",
     "48": "icons/48.png",
     "128": "icons/128.png"
-  }
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnTXbAuMHBLwkfhumEhtIMrbFEFFrZO29JczeVdfBF7LRkuaoW+9lgmLhzDxynsytoCcKV91nJg73wclIqpM3VdPg0NUZZ3KlDaQhxJSDkqT4DwiqdgU8h86QIU+nR++MCjtvAxGk+LiXn7ufJfItPfqITQfl5Zc5o6Q2tvGAMEEYG+UnFRPOiAIeFxmcqoDWO35P6iDD17QgXpAebCLvkb56Di4rgdRZIPtI+Kv72Fzjl5qUmmF8nc+dVEJPyKz/I9U1JLnx811fE2RqVscIQKUBSn+KEg9NopjEAvyuesFGz31WZ/cy6wNWRG+YL3Doy9Zl1wKBDatG23MmXBWfsQIDAQAB"
 }

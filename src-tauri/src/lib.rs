@@ -7,7 +7,7 @@ use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta};
 
 mod single_instance;
@@ -61,7 +61,15 @@ pub struct AppState {
     /// 应用数据目录：同步配置（sync/sync.json）与 DPAPI 加密的凭据都在这里
     pub data_dir: PathBuf,
     pub throttle: Mutex<Throttle>,
+    /// 最后一次「用户有动作」的时刻。
+    ///
+    /// 空闲锁定由 Rust 侧的看门狗判定，而不是前端 `setTimeout`：窗口收进托盘后
+    /// WebView2 会节流后台定时器，前端计时可能被推迟到几十分钟之后，那等于没有锁。
+    pub last_activity: Mutex<Instant>,
 }
+
+/// 空闲多久自动锁定。
+pub const IDLE_LOCK: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Serialize)]
 pub struct VaultStatus {
@@ -308,6 +316,35 @@ fn restore_backup(state: State<'_, AppState>, name: String) -> Result<(), String
     Ok(())
 }
 
+/// 只读预览某个历史版本里的条目（标题 / 账号 / 标签，不含密码）。
+///
+/// 用当前会话的文件密钥去解：备份是同 salt 就一直能解开；换过主密码的旧备份属于旧盐，
+/// 这里会明确报「用旧主密码加密」，而不是让用户去猜。
+#[tauri::command(rename_all = "snake_case")]
+fn backup_preview(state: State<'_, AppState>, name: String) -> Result<Vec<EntryPreview>, String> {
+    let guard = state.vault.lock().map_err(err)?;
+    let vault = guard.as_ref().ok_or("保险库未加载")?;
+    let key = vault
+        .key_copy()
+        .map_err(|_| "保险库已锁定，解锁后才能预览历史版本".to_string())?;
+    vault_core::backup::preview(&state.vault_path, &name, &key).map_err(|e| match e {
+        vault_core::VaultError::WrongPassword => {
+            "这一版是用旧主密码加密的，当前密钥解不开——需要恢复后用它当时的主密码解锁".to_string()
+        }
+        other => other.to_string(),
+    })
+}
+
+/// 前端每次有用户动作时上报一次（自己节流）。看门狗据此判断是否空闲。
+///
+/// 不做「前端到期就锁」的单点依赖：渲染进程被节流时，只有 Rust 这边的时钟还在走。
+#[tauri::command]
+fn touch_activity(state: State<'_, AppState>) {
+    if let Ok(mut t) = state.last_activity.lock() {
+        *t = Instant::now();
+    }
+}
+
 /// 密码生成。实现放在 `vault_core::generator`，浏览器扩展走桥时用的是同一份——
 /// 两处各写一套会让「同一个生成器」在两边产出不同口径的密码。
 #[tauri::command(rename_all = "snake_case")]
@@ -403,6 +440,57 @@ fn confirm_bridge_save(
     bridge.confirm(&rid, accept)
 }
 
+/// 空闲看门狗：每 20 秒看一眼，解锁中且超过 [`IDLE_LOCK`] 就自己把密钥擦掉并发事件。
+///
+/// 放在 Rust 侧的理由见 `AppState::last_activity`：窗口收进托盘后渲染进程的定时器
+/// 会被 WebView2 节流，只有这里的时钟还是准的。
+fn spawn_idle_watchdog(app: tauri::AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(20));
+        let state = app.state::<AppState>();
+        let idle = match state.last_activity.lock() {
+            Ok(t) => t.elapsed(),
+            // 锁中毒（别的线程 panic 过）时继续跑：宁可晚锁，也不能让线程直接退出
+            Err(_) => continue,
+        };
+        if idle < IDLE_LOCK {
+            continue;
+        }
+        let mut locked = false;
+        if let Ok(mut guard) = state.vault.lock() {
+            if let Some(v) = guard.as_mut() {
+                if v.is_unlocked() {
+                    v.lock();
+                    locked = true;
+                }
+            }
+        }
+        if locked {
+            let _ = app.emit("vault-locked", "idle");
+        }
+    });
+}
+
+/// Win11 的 DWM 圆角。Win10 上这个属性不存在，调用会失败——忽略即可，窗口照旧是直角。
+#[cfg(windows)]
+fn apply_rounded_corners(window: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWM_WINDOW_CORNER_PREFERENCE,
+    };
+    let Ok(hwnd) = window.hwnd() else { return };
+    // DWMWCP_ROUND：不传 DWMWCP_DEFAULT，那个值让系统自己决定（无边框窗口上等于不圆）
+    let pref = DWM_WINDOW_CORNER_PREFERENCE(2);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            HWND(hwnd.0 as _),
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &pref as *const _ as *const std::ffi::c_void,
+            std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+        );
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 必须最先做：第二个实例直接退出，避免两份内存状态互相覆盖
@@ -426,7 +514,10 @@ pub fn run() {
                 vault_path,
                 data_dir: data_dir.clone(),
                 throttle: Mutex::new(Throttle::new()),
+                // 启动即当作「刚有动作」：否则程序开着但从没上报过动作时，一看门狗就会立刻锁
+                last_activity: Mutex::new(Instant::now()),
             });
+            spawn_idle_watchdog(app.handle().clone());
 
             // 窗口尺寸交给 tauri.conf.json（逻辑像素）；启动早期调用 set_size/center
             // 在高 DPI 下会把窗口压成 3×3，因此这里不做运行时调整。
@@ -435,6 +526,8 @@ pub fn run() {
             // （前台锁策略会静默拒绝后台进程的 SetForegroundWindow）。
             if let Some(win) = app.get_webview_window("main") {
                 single_instance::allow_being_raised();
+                #[cfg(windows)]
+                apply_rounded_corners(&win);
                 let target = win.clone();
                 let _ = win.on_window_event(move |event| match event {
                     // 每次窗口拿到焦点就放开前台切换限制，让第二个实例能把本窗口顶上来
@@ -454,6 +547,8 @@ pub fn run() {
             tray::build(app.handle())?;
             // 浏览器桥：起不来只影响插件，不影响桌面端本体，所以错误在内部吞掉并打日志
             bridge::start(app.handle().clone());
+            // 自动同步：默认关闭（auto_minutes = 0），开了才按间隔搬密文
+            sync::start_auto_sync(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -471,7 +566,9 @@ pub fn run() {
             breach_check,
             change_password,
             list_backups,
+            backup_preview,
             restore_backup,
+            touch_activity,
             export_entries,
             import_csv,
             set_close_to_tray,
@@ -482,6 +579,7 @@ pub fn run() {
             sync::sync_test,
             sync::sync_now,
             sync::sync_disconnect,
+            sync::sync_set_auto,
             clipboard::copy_secret,
             hello::hello_status,
             hello::hello_enable,

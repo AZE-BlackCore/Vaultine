@@ -140,6 +140,10 @@ export interface SyncStatus {
   last_error: string | null
   local_revision: number | null
   last_sync_remote: RemoteStamp | null
+  /** 自动同步间隔（分钟），0 = 只手动 */
+  auto_minutes: number
+  /** 自动同步因冲突暂停中 */
+  auto_paused: boolean
 }
 
 export type SyncAction = 'uploaded' | 'downloaded' | 'up_to_date' | 'conflict'

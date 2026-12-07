@@ -50,6 +50,8 @@ windows = { version = "0.62", features = [
   "Win32_Security",
   "Win32_System_Registry",
   "Win32_System_WinRT",
+  # 窗口圆角：DwmSetWindowAttribute + DWMWA_WINDOW_CORNER_PREFERENCE
+  "Win32_Graphics_Dwm",
 ] }
 # windows 0.62 把 WinRT 异步接口挪到独立 crate：IAsyncOperation 从这里取。
 # windows-core 是 `interface!` 宏展开时引用的路径（::windows_core），必须显式依赖。

@@ -4,6 +4,7 @@
 # 扩展的完整 ID——这是这道机制唯一的鉴权手段，写错就等于谁都能调这个 host。
 #
 # 用法：
+#   .\install-native-host.ps1                    # 用 manifest.key 推出来的固定 ID（推荐）
 #   .\install-native-host.ps1 -ExtensionId abcdefghijklmnopabcdefghijklmnop
 #   .\install-native-host.ps1 -ExtensionId id1,id2 -BridgePath D:\path\vaultine-bridge.exe
 #
@@ -11,9 +12,9 @@
 
 [CmdletBinding()]
 param(
-    # 扩展 ID。未打包（开发者模式加载目录）时每次加载都可能变，把当时显示的 ID 传进来。
-    [Parameter(Mandatory = $true)]
-    [string[]]$ExtensionId,
+    # 扩展 ID。留空就从 extension/manifest.json 的 key 推导——那份 key 固定了扩展 ID，
+    # 不用再开 chrome://extensions 抄。未打包且没有 key 的旧目录才需要手工传。
+    [string[]]$ExtensionId = @(),
 
     # bridge 可执行文件位置。默认与安装包布局一致。
     [string]$BridgePath = (Join-Path $env:LOCALAPPDATA 'Vaultine\vaultine-bridge.exe'),
@@ -27,6 +28,25 @@ $HostName = 'io.vaultine.bridge'
 function Test-ExtensionId([string]$id) {
     # Chrome 扩展 ID 是 32 个 a-p 的字母（由公钥哈希的十六进制映射而来）
     return $id -match '^[a-p]{32}$'
+}
+
+# 与浏览器同一套算法：SHA-256(公钥 DER) 取前 16 字节，每个半字节映射成 a-p
+function Get-ExtensionIdFromManifest {
+    $mp = Join-Path (Split-Path -Parent $PSScriptRoot) 'extension\manifest.json'
+    if (-not (Test-Path -LiteralPath $mp)) { return $null }
+    $key = (Get-Content -LiteralPath $mp -Raw | ConvertFrom-Json).key
+    if (-not $key) { return $null }
+    $der = [Convert]::FromBase64String($key)
+    $sha = [System.Security.Cryptography.SHA256]::Create().ComputeHash($der)
+    return -join ($sha[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
+}
+
+if ($ExtensionId.Count -eq 0) {
+    $derived = Get-ExtensionIdFromManifest
+    if (-not $derived) {
+        throw '没有传 -ExtensionId，且 extension\manifest.json 里没有 key 可以推导扩展 ID'
+    }
+    $ExtensionId = @($derived)
 }
 
 foreach ($id in $ExtensionId) {

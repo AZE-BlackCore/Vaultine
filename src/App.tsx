@@ -336,16 +336,28 @@ export default function App() {
     }
   }, [locked, refresh])
 
-  /* 空闲 10 分钟自动锁定（密码管理器基本要求：离开座位不该一直敞着） */
+  /* 空闲自动锁定：
+   桌面端以 Rust 看门狗为准（窗口收进托盘后 WebView2 会节流渲染进程的定时器，
+   纯前端计时可能被推迟很久），这里只负责把「有动作」上报过去，并给浏览器演示模式
+   留一条同样的本地计时。两条路径锁的是同一个保险库，谁先到算谁。 */
   useEffect(() => {
     if (locked) return
     const IDLE_LOCK_MS = 10 * 60 * 1000
     let timer = 0
+    let lastReport = 0
     const reset = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        void lockApp()
-      }, IDLE_LOCK_MS)
+      if (!isDesktop) {
+        timer = window.setTimeout(() => {
+          void lockApp()
+        }, IDLE_LOCK_MS)
+        return
+      }
+      // 上报节流 10 秒：一次鼠标移动打一次 IPC 没有意义，而 10 秒的粒度足够准
+      const now = Date.now()
+      if (now - lastReport < 10_000) return
+      lastReport = now
+      void api.touchActivity()
     }
     const events = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'focus']
     const handler = reset as EventListener

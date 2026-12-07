@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { api, strengthOf } from '../api'
 import { relTime } from '../format'
 import { readCloseToTray, readHostIds, writeCloseToTray, writeHostIds } from '../prefs'
 import type { HostIds } from '../prefs'
 import { APP_BUILD, APP_BLURB, APP_NAME, APP_TAGLINE, APP_VERSION } from '../version'
-import type { BackupInfo, HelloStatus, NativeHostStatus } from '../types'
+import type { BackupInfo, EntryPreview, HelloStatus, NativeHostStatus } from '../types'
 
 interface Props {
   open: boolean
@@ -47,7 +47,33 @@ export default function SettingsModal({
   const [loadingBackups, setLoadingBackups] = useState(false)
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null)
   const [restoring, setRestoring] = useState(false)
+  /* 历史版本预览：只读，用当前会话的密钥解一份备份，不碰磁盘上的现行文件 */
+  const [previewName, setPreviewName] = useState<string | null>(null)
+  const [previewRows, setPreviewRows] = useState<EntryPreview[] | null>(null)
+  const [previewErr, setPreviewErr] = useState<string | null>(null)
+  const [previewBusy, setPreviewBusy] = useState(false)
   const [closeToTray, setCloseToTray] = useState(readCloseToTray())
+
+  const doPreview = async (name: string) => {
+    // 再点一次同一行就是收起：不重复解密
+    if (previewName === name) {
+      setPreviewName(null)
+      setPreviewRows(null)
+      setPreviewErr(null)
+      return
+    }
+    setPreviewName(name)
+    setPreviewRows(null)
+    setPreviewErr(null)
+    setPreviewBusy(true)
+    try {
+      setPreviewRows(await api.previewBackup(name))
+    } catch (e) {
+      setPreviewErr((e as { message?: string })?.message ?? String(e))
+    } finally {
+      setPreviewBusy(false)
+    }
+  }
 
   /* Hello 开启需要验一次主密码：密钥要重新交给系统保管，不能凭「已经解锁」就同意 */
   const [helloPwd, setHelloPwd] = useState('')
@@ -309,33 +335,68 @@ export default function SettingsModal({
           </div>
           <p className="set-hint">
             每次保存前都会把上一版整份加密文件留在 history 目录里，最多保留 5 份。
+            <b>预览</b>只读这一份备份，用当前会话的密钥解，不碰现行文件；
             回滚只替换文件、不重新加密，完成后需要用该版本对应的主密码重新解锁。
           </p>
 
           <div className="hist-list">
             {backups.map((b) => (
-              <div className="hist-row" key={b.name}>
-                <div className="hist-meta">
-                  <b>第 {b.revision} 版</b>
-                  <span>
-                    {relTime(b.updated_at)} · {(b.size / 1024).toFixed(1)} KB
-                  </span>
-                </div>
-                {confirmRestore === b.name ? (
-                  <div className="hist-actions">
-                    <button className="hist-btn ghost" disabled={restoring} onClick={() => setConfirmRestore(null)}>
-                      取消
-                    </button>
-                    <button className="hist-btn danger" disabled={restoring} onClick={() => void doRestore(b.name)}>
-                      {restoring ? '恢复中…' : '确认覆盖'}
-                    </button>
+              <Fragment key={b.name}>
+                <div className="hist-row">
+                  <div className="hist-meta">
+                    <b>第 {b.revision} 版</b>
+                    <span>
+                      {relTime(b.updated_at)} · {(b.size / 1024).toFixed(1)} KB
+                    </span>
                   </div>
-                ) : (
-                  <button className="hist-btn" disabled={restoring} onClick={() => setConfirmRestore(b.name)}>
-                    恢复
-                  </button>
+                  {confirmRestore === b.name ? (
+                    <div className="hist-actions">
+                      <button className="hist-btn ghost" disabled={restoring} onClick={() => setConfirmRestore(null)}>
+                        取消
+                      </button>
+                      <button className="hist-btn danger" disabled={restoring} onClick={() => void doRestore(b.name)}>
+                        {restoring ? '恢复中…' : '确认覆盖'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="hist-actions">
+                      <button
+                        className="hist-btn ghost"
+                        disabled={restoring || previewBusy}
+                        onClick={() => void doPreview(b.name)}
+                      >
+                        {previewName === b.name ? '收起' : '预览'}
+                      </button>
+                      <button className="hist-btn" disabled={restoring} onClick={() => setConfirmRestore(b.name)}>
+                        恢复
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {previewName === b.name && (
+                  <div className="hist-preview">
+                    {previewBusy && <p className="set-hint">解密中…</p>}
+                    {previewErr && <div className="set-error">{previewErr}</div>}
+                    {previewRows && previewRows.length === 0 && (
+                      <p className="set-hint">这一版里还没有条目</p>
+                    )}
+                    {previewRows && previewRows.length > 0 && (
+                      <>
+                        <p className="set-hint">
+                          共 {previewRows.length} 条 · 只显示标题与账号，密码不解出来
+                        </p>
+                        {previewRows.map((p) => (
+                          <div className="hist-prev-row" key={p.id}>
+                            <span className="t">{p.title}</span>
+                            <span className="u">{p.username || '—'}</span>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
                 )}
-              </div>
+              </Fragment>
             ))}
             {!loadingBackups && backups.length === 0 && (
               <div className="tag-empty">

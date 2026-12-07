@@ -42,6 +42,10 @@ pub struct SyncStatus {
     pub last_error: Option<String>,
     pub local_revision: Option<u64>,
     pub last_sync_remote: Option<RemoteStamp>,
+    /// 自动同步间隔（分钟），0 = 只手动
+    pub auto_minutes: u32,
+    /// 自动同步因冲突暂停中
+    pub auto_paused: bool,
 }
 
 #[derive(Serialize)]
@@ -273,6 +277,8 @@ fn status_of(vault_path: &Path, data_dir: &Path) -> SyncStatus {
         last_error: file.last_error,
         local_revision,
         last_sync_remote: file.progress.map(|p| p.remote),
+        auto_minutes: cfg.auto_minutes,
+        auto_paused: cfg.auto_paused,
     }
 }
 
@@ -310,6 +316,10 @@ pub fn sync_save_config(app: AppHandle, config: SaveSyncConfig) -> Result<SyncSt
     }
 
     let mut file = SyncFile::load(&json_path);
+    // 自动同步的两个开关不在保存表单里（表单只管地址/账号/密码），这里原样带过去，
+    // 否则「修改配置」会把用户设过的自动同步悄悄关掉。
+    let keep_auto_minutes = file.config.auto_minutes;
+    let keep_auto_paused = file.config.auto_paused;
     file.config = SyncConfig {
         enabled: config.enabled,
         base_url: base.to_string(),
@@ -320,6 +330,8 @@ pub fn sync_save_config(app: AppHandle, config: SaveSyncConfig) -> Result<SyncSt
             config.remote_path.trim().to_string()
         },
         allow_insecure: config.allow_insecure,
+        auto_minutes: keep_auto_minutes,
+        auto_paused: keep_auto_paused,
     };
     // 换了地址或账号，上次的进度就作废了：拿旧进度去判断新远端会得出荒谬的结论
     if file.progress.is_some() {
@@ -374,6 +386,16 @@ pub async fn sync_now(app: AppHandle, direction: Option<Direction>) -> Result<Sy
     SYNCING.store(false, Ordering::SeqCst);
     let outcome = joined.map_err(|e| e.to_string())??;
 
+    // 用户手动跑了一次：冲突暂停可以解除，下一次定时任务照常
+    if outcome.action != "conflict" {
+        let (json_path, _) = cfg_paths(&app.state::<AppState>().data_dir);
+        let mut f = SyncFile::load(&json_path);
+        if f.config.auto_paused {
+            f.config.auto_paused = false;
+            let _ = f.save(&json_path);
+        }
+    }
+
     reset_in_memory(&app, &outcome);
     Ok(outcome)
 }
@@ -385,4 +407,85 @@ pub fn sync_disconnect(app: AppHandle) -> Result<SyncStatus, String> {
     let _ = std::fs::remove_file(&secret);
     let _ = std::fs::remove_file(&json_path);
     Ok(status_of(&state.vault_path, &state.data_dir))
+}
+
+/// 允许的自动同步间隔。只给固定几档，避免用户填一个 1 分钟让后台不停打服务端。
+pub const AUTO_MINUTES_CHOICES: [u32; 4] = [0, 15, 30, 60];
+
+/// 设置自动同步间隔（0 = 只手动）。改这一项同时解除「冲突暂停」——
+/// 用户主动动了这个开关，就是想让它再跑一次。
+#[tauri::command]
+pub fn sync_set_auto(app: AppHandle, minutes: u32) -> Result<SyncStatus, String> {
+    if !AUTO_MINUTES_CHOICES.contains(&minutes) {
+        return Err(format!("自动同步间隔只能是 {AUTO_MINUTES_CHOICES:?} 分钟其中之一"));
+    }
+    let state = app.state::<AppState>();
+    let (json_path, _) = cfg_paths(&state.data_dir);
+    let mut file = SyncFile::load(&json_path);
+    file.config.auto_minutes = minutes;
+    file.config.auto_paused = false;
+    file.save(&json_path).map_err(|e| e.to_string())?;
+    Ok(status_of(&state.vault_path, &state.data_dir))
+}
+
+// ---------------------------------------------------------------- 自动同步
+
+/// 后台定时器：每 30 秒看一眼是否到点，到点就按「自动」方向跑一次。
+///
+/// 几条刻意的限制：
+/// - 只在配置完整、`enabled`、`auto_minutes > 0` 且没被冲突暂停时才跑；
+/// - 与手动同步共用 `SYNCING` 互斥，不会两个线程同时改文件；
+/// - 锁着也能跑：同步只搬密文，不需要密钥。下载覆盖后会发 `vault-replaced`，
+///   界面回到解锁屏（内存里那把旧密钥已经不匹配新文件了）；
+/// - 撞上冲突就暂停并通知，不反复重试——那是必须由人来选的事。
+pub fn start_auto_sync(app: AppHandle) {
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+        let state = app.state::<AppState>();
+        let vault_path = state.vault_path.clone();
+        let data_dir = state.data_dir.clone();
+        drop(state);
+
+        let (json_path, _) = cfg_paths(&data_dir);
+        let file = SyncFile::load(&json_path);
+        if !file.config.enabled || !file.config.is_complete() {
+            continue;
+        }
+        if file.config.auto_minutes == 0 || file.config.auto_paused {
+            continue;
+        }
+        let interval = u64::from(file.config.auto_minutes) * 60;
+        let now = vault_core::now_secs();
+        if let Some(last) = file.last_synced_at {
+            // 用 saturating：机器时间往前跳过（改系统时间）时不要算出巨大的负值
+            if now.saturating_sub(last) < interval {
+                continue;
+            }
+        }
+        if SYNCING.swap(true, Ordering::SeqCst) {
+            continue;
+        }
+        let result = run_sync(vault_path, data_dir, Direction::Auto);
+        SYNCING.store(false, Ordering::SeqCst);
+
+        match result {
+            Ok(outcome) if outcome.action == "conflict" => {
+                let mut f = SyncFile::load(&json_path);
+                f.config.auto_paused = true;
+                let _ = f.save(&json_path);
+                let _ = app.emit("sync-attention", &outcome.reason);
+            }
+            Ok(outcome) => {
+                reset_in_memory(&app, &outcome);
+                let _ = app.emit("sync-auto-done", &outcome);
+            }
+            Err(e) => {
+                // 网络抖动这类失败不暂停：下一个周期再试。错误留在文件里给界面看。
+                let mut f = SyncFile::load(&json_path);
+                f.last_error = Some(e.clone());
+                let _ = f.save(&json_path);
+                let _ = app.emit("sync-auto-failed", e);
+            }
+        }
+    });
 }

@@ -7,7 +7,7 @@ interface Props {
   onToast: (msg: string) => void
 }
 
-type Busy = null | 'test' | 'save' | 'sync' | 'disconnect'
+type Busy = null | 'test' | 'save' | 'sync' | 'disconnect' | 'auto'
 
 const emptyForm = {
   base_url: '',
@@ -17,11 +17,19 @@ const emptyForm = {
   allow_insecure: false,
 }
 
+/** 与 Rust 侧 `AUTO_MINUTES_CHOICES` 一致：只给固定几档，别让人填 1 分钟打服务端 */
+const AUTO_CHOICES = [
+  { m: 0, label: '关闭（只手动）' },
+  { m: 15, label: '每 15 分钟' },
+  { m: 30, label: '每 30 分钟' },
+  { m: 60, label: '每 1 小时' },
+]
+
 /**
  * 同步页。
  *
- * 这里刻意不做「自动同步」的开关：定时同步要在后台持有凭据、还要处理「锁定时被远端覆盖」
- * 这种边界，做半截比不做更危险。当前只提供手动同步，并在界面上如实说明。
+ * 自动同步是后台线程在跑（Rust 侧 `start_auto_sync`），这里只负责开关与展示：
+ * 定时器不依赖窗口是否可见，也不依赖前端定时器不被 WebView2 节流。
  */
 export default function SyncView({ onToast }: Props) {
   const [status, setStatus] = useState<SyncStatus | null>(null)
@@ -43,6 +51,40 @@ export default function SyncView({ onToast }: Props) {
   useEffect(() => {
     void load()
   }, [load])
+
+  /* 后台线程同步完会发事件：这一页开着的时候把状态刷一下，别让「上次同步」停在旧时间。
+     冲突事件另外弹一句提示——那时页面可能根本没开着。 */
+  useEffect(() => {
+    if (!isDesktop) return
+    let unlisten: Array<() => void> = []
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        Promise.all([
+          listen<SyncOutcome>('sync-auto-done', (e) => {
+            setOutcome(e.payload)
+            void load()
+          }),
+          listen<string>('sync-auto-failed', (e) => {
+            setErr(`自动同步失败：${e.payload}`)
+            void load()
+          }),
+          listen<string>('sync-attention', (e) => {
+            onToast(e.payload || '自动同步遇到冲突，已暂停')
+            void load()
+          }),
+        ]),
+      )
+      .then((uns) => {
+        if (gone) uns.forEach((un) => un())
+        else unlisten = uns
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      unlisten.forEach((un) => un())
+    }
+  }, [load, onToast])
 
   const startEdit = () => {
     if (!status) return
@@ -108,6 +150,21 @@ export default function SyncView({ onToast }: Props) {
     } catch (e) {
       setErr(String(e))
       await load()
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const onSetAuto = async (minutes: number) => {
+    setBusy('auto')
+    setErr('')
+    try {
+      const s = await api.syncSetAuto(minutes)
+      setStatus(s)
+      if (minutes === 0) onToast('已改为只手动同步')
+      else onToast(`已开启自动同步：每 ${minutes} 分钟`)
+    } catch (e) {
+      setErr(String(e))
     } finally {
       setBusy(null)
     }
@@ -210,6 +267,25 @@ export default function SyncView({ onToast }: Props) {
               </div>
             )}
 
+            <div className="sync-row">
+              <span className="k">自动同步</span>
+              <span className="v">
+                <select
+                  value={status.auto_minutes}
+                  disabled={busy !== null}
+                  onChange={(e) => void onSetAuto(Number(e.target.value))}
+                  aria-label="自动同步间隔"
+                >
+                  {AUTO_CHOICES.map((c) => (
+                    <option key={c.m} value={c.m}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                {status.auto_paused && <span className="sync-dim"> · 因冲突已暂停，手动同步一次后恢复</span>}
+              </span>
+            </div>
+
             <div className="sync-actions">
               <button className="btn-primary" disabled={busy !== null} onClick={() => void runSync('auto')}>
                 {busy === 'sync' ? '同步中…' : '立即同步'}
@@ -231,8 +307,12 @@ export default function SyncView({ onToast }: Props) {
               另外「断开」只删本机配置，不会删远端文件。
             </p>
             <p className="sync-note">
-              界面暂不提供定时自动同步：后台同步要在锁定时也能跑，还要处理「解锁着的时候被远端覆盖」，
-              做半截比不做更危险。需要时点一下「立即同步」。
+              自动同步由后台线程按间隔执行，程序退到托盘、锁屏或窗口最小化都照跑；它只搬密文，
+              所以锁着也能同步。撞上两边都改过的冲突会暂停并提示，等你手动选一次方向再继续。
+            </p>
+            <p className="sync-note">
+              自动同步只在程序运行时生效：开机自启关闭、程序完全退出期间改动不会上传，
+              下次启动后的第一个周期才补上。
             </p>
           </div>
         </>

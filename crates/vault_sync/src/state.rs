@@ -29,6 +29,20 @@ pub struct SyncConfig {
     /// 用户显式同意在明文 HTTP 上同步。内网自建 DAV 常见，但要用户自己点一下。
     #[serde(default)]
     pub allow_insecure: bool,
+
+    /// 自动同步间隔（分钟）。0 = 只手动点「立即同步」。
+    ///
+    /// 单独放一个字段而不是塞进 `enabled`：用户在同步面板里可能只想「配好但不自动跑」，
+    /// 也可能想手动跑一次看看再开自动。
+    #[serde(default)]
+    pub auto_minutes: u32,
+
+    /// 自动同步撞上冲突后暂停，直到用户手动同步一次或改配置。
+    ///
+    /// 没有这个开关，两边都改过的库会每次 tick 都撞一次冲突、每次都留一条错误，
+    /// 用户却什么都没做——一个必须由人决定的事，机器不该反复问。
+    #[serde(default)]
+    pub auto_paused: bool,
 }
 
 impl Default for SyncConfig {
@@ -39,6 +53,8 @@ impl Default for SyncConfig {
             username: String::new(),
             remote_path: default_remote_path(),
             allow_insecure: false,
+            auto_minutes: 0,
+            auto_paused: false,
         }
     }
 }
@@ -114,10 +130,26 @@ mod tests {
         f.config.base_url = "https://dav.example.com/x".into();
         f.config.username = "me".into();
         f.config.enabled = true;
+        f.config.auto_minutes = 30;
         f.save(&path).unwrap();
         let back = SyncFile::load(&path);
         assert_eq!(back.config.base_url, "https://dav.example.com/x");
         assert!(back.config.enabled);
+        assert_eq!(back.config.auto_minutes, 30);
+        assert!(!back.config.auto_paused);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_config_without_auto_fields_still_loads() {
+        // 上一版写出的 sync.json 没有 auto_* 两个字段：必须落到「手动模式」
+        let f: SyncFile = serde_json::from_str(
+            r#"{"config":{"enabled":true,"base_url":"https://d/x","username":"u"},"last_synced_at":10}"#,
+        )
+        .unwrap();
+        assert!(f.config.enabled);
+        assert_eq!(f.config.auto_minutes, 0);
+        assert!(!f.config.auto_paused);
+        assert_eq!(f.last_synced_at, Some(10));
     }
 }
