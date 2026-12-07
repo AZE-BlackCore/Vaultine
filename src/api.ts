@@ -7,6 +7,7 @@
  */
 import type {
   BackupInfo,
+  BreachReport,
   Entry,
   EntryPreview,
   GenOptions,
@@ -139,17 +140,32 @@ function store(): Entry[] {
 function strengthOf(pwd: string): number {
   if (!pwd) return 0
   if (pwd.length < 8) return 1
-  let pool = 0
-  if (/[a-z]/.test(pwd)) pool += 26
-  if (/[A-Z]/.test(pwd)) pool += 26
-  if (/[0-9]/.test(pwd)) pool += 10
-  if (/[^a-zA-Z0-9]/.test(pwd)) pool += 33
-  const bits = pwd.length * Math.log2(Math.max(pool, 2))
+  const bits = mockBits(pwd)
   if (bits >= 90) return 4
   if (bits >= 64) return 3
   if (bits >= 44) return 2
   return 1
 }
+
+/** 与 Rust 侧 password_bits 同口径的粗略估算，仅用于演示模式 */
+function mockBits(pwd: string): number {
+  if (!pwd) return 0
+  let pool = 0
+  if (/[a-z]/.test(pwd)) pool += 26
+  if (/[A-Z]/.test(pwd)) pool += 26
+  if (/[0-9]/.test(pwd)) pool += 10
+  if (/[^a-zA-Z0-9]/.test(pwd)) pool += 33
+  const classes = [/[a-z]/, /[A-Z]/, /[0-9]/, /[^a-zA-Z0-9]/].filter((r) => r.test(pwd)).length
+  let bits = pwd.length * Math.log2(Math.max(pool, 2))
+  if (classes === 1) bits *= 0.6
+  if (/(.)\1\1/.test(pwd)) bits -= 8
+  return Math.max(0, Math.round(bits))
+}
+
+const COMMON = [
+  '123456', 'password', 'passw0rd', 'admin', 'qwerty', 'abc123', 'letmein',
+  'welcome', 'iloveyou', '12345678', '111111', '888888', 'a123456', 'woaini',
+]
 
 function previewOf(e: Entry): EntryPreview {
   return {
@@ -169,42 +185,126 @@ function mockHealth(): HealthReport {
   const list = store()
   const counts = new Map<string, number>()
   for (const e of list) if (e.password) counts.set(e.password, (counts.get(e.password) ?? 0) + 1)
-  let weak = 0
-  let reused = 0
-  let stale = 0
-  const issues: HealthReport['issues'] = []
-  let lenSum = 0
+
+  const stemOf = (pwd: string) => pwd.toLowerCase().replace(/[0-9!@#$%^&*._-]+$/, '')
+  const stems = new Map<string, Set<string>>()
   for (const e of list) {
-    lenSum += e.password.length
+    if (!e.password || e.password.length < 4) continue
+    const s = stems.get(stemOf(e.password)) ?? new Set<string>()
+    s.add(e.password)
+    stems.set(stemOf(e.password), s)
+  }
+
+  let weak = 0
+  let common = 0
+  let reused = 0
+  let similar = 0
+  let stale = 0
+  let insecure = 0
+  const issues: HealthReport['issues'] = []
+  const rows: HealthReport['entries'] = []
+  let lenSum = 0
+  let bitsSum = 0
+
+  for (const e of list) {
     const s = strengthOf(e.password)
-    if (s <= 1) {
+    const bits = mockBits(e.password)
+    lenSum += e.password.length
+    bitsSum += bits
+    const flags: string[] = []
+
+    if (e.password && s <= 1) {
       weak += 1
-      issues.push({ level: 'high', entry_id: e.id, title: e.title, reason: '密码长度或复杂度不足' })
+      const isCommon = COMMON.some((c) => e.password.toLowerCase().startsWith(c))
+      if (isCommon) common += 1
+      flags.push(isCommon ? 'common' : 'weak')
+      issues.push({
+        level: 'high',
+        kind: isCommon ? 'common' : 'weak',
+        entry_id: e.id,
+        title: e.title,
+        reason: isCommon ? '使用了公开字典里的常见口令' : `强度不足：${e.password.length} 位、约 ${bits} bit`,
+      })
     }
     if ((counts.get(e.password) ?? 0) > 1) {
       reused += 1
+      flags.push('reused')
       issues.push({
         level: 'high',
+        kind: 'reused',
         entry_id: e.id,
         title: e.title,
         reason: `与另外 ${(counts.get(e.password) ?? 1) - 1} 个条目重复使用同一密码`,
+      })
+    } else if (e.password.length >= 4 && (stems.get(stemOf(e.password))?.size ?? 0) > 1) {
+      similar += 1
+      flags.push('similar')
+      issues.push({
+        level: 'medium',
+        kind: 'similar',
+        entry_id: e.id,
+        title: e.title,
+        reason: '与其他条目只差几个字符（同根词干），改一处就能猜到另一处',
       })
     }
     const age = Math.floor((now() - e.updated_at) / 86_400)
     if (age > 365) {
       stale += 1
-      issues.push({ level: 'medium', entry_id: e.id, title: e.title, reason: `上次更新于 ${age} 天前` })
+      flags.push('stale')
+      issues.push({ level: 'medium', kind: 'stale', entry_id: e.id, title: e.title, reason: `上次更新于 ${age} 天前` })
     }
+    if (/^http:\/\//i.test(e.url.trim())) {
+      insecure += 1
+      flags.push('http')
+      issues.push({
+        level: 'medium',
+        kind: 'http',
+        entry_id: e.id,
+        title: e.title,
+        reason: '网站使用明文 HTTP，密码可能在传输途中被截获',
+      })
+    }
+
+    rows.push({
+      id: e.id,
+      title: e.title,
+      strength: s,
+      bits,
+      age_days: age,
+      has_totp: !!e.totp_secret,
+      flags,
+    })
   }
+
+  const n = Math.max(1, list.length)
+  const penalty = (weak - common) * 6 + common * 10 + reused * 7 + similar * 4 + stale * 3 + insecure * 2
+  const rank: Record<string, number> = { common: 0, weak: 1, reused: 2, similar: 3, stale: 4 }
+  issues.sort((a, b) => a.level.localeCompare(b.level) || (rank[a.kind] ?? 5) - (rank[b.kind] ?? 5))
+
   return {
-    score: Math.max(10, 100 - weak * 8 - reused * 5 - stale * 3),
+    score: Math.max(10, 100 - penalty),
     total: list.length,
     weak,
     reused,
+    similar,
     stale,
+    insecure_url: insecure,
     totp_enabled: list.filter((e) => e.totp_secret).length,
-    avg_length: Math.round(lenSum / Math.max(1, list.length)),
-    issues: issues.slice(0, 12),
+    avg_length: Math.round(lenSum / n),
+    avg_bits: Math.round(bitsSum / n),
+    issues,
+    entries: rows,
+  }
+}
+
+function mockBreach(): BreachReport {
+  const list = store().filter((e) => e.password)
+  // 演示：把最弱的两条当成「已泄露」，让交互能走完
+  const sorted = [...list].sort((a, b) => strengthOf(a.password) - strengthOf(b.password))
+  return {
+    checked: list.length,
+    skipped: store().length - list.length,
+    hits: sorted.slice(0, 2).map((e, i) => ({ entry_id: e.id, title: e.title, count: 13729 + i * 941 })),
   }
 }
 
@@ -323,6 +423,12 @@ export const api = {
   async health(): Promise<HealthReport> {
     if (!isDesktop) return mockHealth()
     return invoke<HealthReport>('vault_health')
+  },
+
+  /** 泄露检测：真机才会真的联网，demo 用固定几条假命中演示交互 */
+  async breachCheck(): Promise<BreachReport> {
+    if (!isDesktop) return mockBreach()
+    return invoke<BreachReport>('breach_check')
   },
 
   async generate(opts: GenOptions): Promise<string> {

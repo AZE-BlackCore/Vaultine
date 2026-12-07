@@ -14,7 +14,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 条目管理 | 标题、账号、密码、网址、备注、标签、收藏，支持新建 / 编辑 / 删除 |
 | TOTP | 内置 RFC 6238 计算，验证码按 30 秒刷新，不依赖外部库 |
 | 密码生成器 | 长度与字符集可选，随机源来自 Rust 侧 CSPRNG；扩展复用同一份实现 |
-| 健康检查 | 统计弱密码、重复密码、长期未改、缺 TOTP 的条目 |
+| 密码安全检测 | 逐条算强度与熵，标出弱口令 / 常见口令 / 重复 / 近似复用 / 一年未改 / 明文 HTTP；可一键向 Have I Been Pwned 比对是否已泄露（只发 SHA-1 前 5 位） |
 | 更换主密码 | 顶栏齿轮 → 安全设置；旧密码必须校验（锁定态、解锁态都一样），换完旧密码即刻失效 |
 | 历史版本回滚 | 每次保存前把上一版整份留进 `history/`（最多 5 份），可在安全设置里一键退回 |
 | 导入 / 导出 | 导出 CSV / JSON（默认不含密码，含密码须显式开关）；导入常见中英文表头的 CSV，按「标题 + 账号」判重 |
@@ -33,13 +33,13 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | 模块 | 状态 |
 |---|---|
 | `crates/vault_crypto`（Argon2id 派生 + ChaCha20-Poly1305 AEAD + 内存零化） | ✅ 已实现，6 个单测 |
-| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、健康检查、TOTP、CSV/JSON 编解码、网址匹配、密码生成） | ✅ 已实现，53 个单测 |
+| `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、密码强度与安全体检、TOTP、CSV/JSON 编解码、网址匹配、密码生成） | ✅ 已实现，57 个单测 |
 | `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，6 个单测 |
-| `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度） | ✅ 已实现，21 个单测 + 26 项端到端实测 |
-| Tauri IPC 命令层（29 个命令，含 `clipboard::copy_secret`、5 个同步命令与 4 个 Hello 命令） | ✅ 已实现 |
-| React 前端（解锁 / 列表 / 详情 / 编辑 / 健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
+| `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度、HIBP 泄露比对） | ✅ 已实现，24 个单测 + 26 项端到端实测 |
+| Tauri IPC 命令层（30 个命令，含 `clipboard::copy_secret`、5 个同步命令、4 个 Hello 命令与 `breach_check`） | ✅ 已实现 |
+| React 前端（解锁 / 列表 / 详情 / 编辑 / 密码健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
 | 浏览器扩展 `extension/`（MV3，Chromium，0.3.0） | ✅ 代码完成；手动填充、生成密码已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
-| 构建（debug + release）与 86 + 8 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| 构建（debug + release）与 93 + 8 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | S3 / 对象存储、定时自动同步、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
@@ -185,6 +185,9 @@ npx tauri build --bundles nsis
    生成 import library，而 `dlltool` 自己还要调 `as`。MinGW 只提供 `x86_64-w64-mingw32-*` 前缀版本，
    要把 `dlltool` / `as` / `ar` / `ld` / `objdump` / `objcopy` 复制成裸名，并保证该 `bin` 目录在 `PATH` 里，
    否则报 `error calling dlltool 'dlltool.exe': program not found` 或 `dlltool could not create import library`。
+7. **`ureq` 的 `native-tls` 不启用 TLS 后端**：它只提供「把 `native_tls::TlsConnector` 传进去」的能力，
+   不显式 `.tls_connector(...)`，所有 `https` 请求都会报 `no TLS backend is configured`。
+   `crates/vault_sync` 里 WebDAV 与泄露比对两处都必须显式配置，否则只有 `http://` 能用。
 
 ## 五、浏览器插件（Chromium）
 

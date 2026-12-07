@@ -357,6 +357,51 @@ body{
 .issue-btn:hover{border-color:rgba(108,140,255,.45);color:#b9c9ff}
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 
+/* ---------- 密码健康：筛选 / 逐条检测 / 泄露比对 ---------- */
+.grid-3.four{grid-template-columns:repeat(4,1fr)}
+.grid-3.four .card{padding:13px 15px}
+.grid-3.four .card-label{font-size:10.5px;line-height:1.4;margin-bottom:6px}
+.grid-3.four .card-value{font-size:21px}
+
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px}
+.chip{
+  font-size:11.5px;padding:5px 11px;border-radius:999px;cursor:pointer;font-family:inherit;
+  background:transparent;border:1px solid var(--line);color:var(--text-3);transition:.15s;
+}
+.chip:hover{color:var(--text-2);border-color:#33405280}
+.chip.on{background:rgba(108,140,255,.14);border-color:rgba(108,140,255,.5);color:#c3d0ff}
+
+.hrow{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;
+  border:1px solid var(--line);border-radius:10px;background:#131922;margin-bottom:8px;
+}
+.hrow.compact{padding:8px 10px;margin-bottom:6px}
+.hrow .hname{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.hrow .hname b{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrow .hname span{font-size:10.5px;color:var(--text-3)}
+.hbar{display:flex;gap:3px;flex:0 0 74px}
+.hbar i{width:17px;height:5px;border-radius:2px;background:#242d3a}
+.hbar i.on.s1{background:#e05a5a}
+.hbar i.on.s2{background:#e0a03a}
+.hbar i.on.s3{background:#6c8cff}
+.hbar i.on.s4{background:#3ecf8e}
+.htags{flex:0 0 auto;display:flex;gap:5px;flex-wrap:wrap;max-width:190px}
+.htag{font-size:10px;padding:2px 7px;border-radius:5px;line-height:1.5;white-space:nowrap}
+.htag.bad{background:rgba(224,90,90,.14);color:#f08a8a}
+.htag.warn{background:rgba(224,160,58,.14);color:#e0b271}
+.htag.ok{background:rgba(62,207,142,.12);color:#63cf9e}
+
+.breach-ok{margin-top:10px;font-size:11.5px;color:#63cf9e;background:rgba(62,207,142,.08);
+  border:1px solid rgba(62,207,142,.25);border-radius:8px;padding:8px 10px}
+.breach-warn{margin:10px 0 8px;font-size:11.5px;color:#f08a8a;background:rgba(224,90,90,.08);
+  border:1px solid rgba(224,90,90,.25);border-radius:8px;padding:8px 10px}
+
+@media (max-width: 860px){
+  .grid-3.four{grid-template-columns:repeat(2,1fr)}
+  .hrow{flex-wrap:wrap}
+  .htags{max-width:none}
+}
+
 /* ============ 同步视图 ============ */
 .provider{
   display:flex;align-items:center;gap:13px;

@@ -215,6 +215,68 @@ fn vault_health(state: State<'_, AppState>) -> Result<HealthReport, String> {
     vault.health().map_err(err)
 }
 
+#[derive(Serialize)]
+struct BreachHit {
+    entry_id: String,
+    title: String,
+    count: u32,
+}
+
+#[derive(Serialize)]
+struct BreachReport {
+    /// 实际发出比对请求的条目数
+    checked: u32,
+    /// 没有密码、跳过的条目数
+    skipped: u32,
+    hits: Vec<BreachHit>,
+}
+
+/// 检查密码是否出现在公开泄露库里（HIBP Pwned Passwords）。
+///
+/// 只发 SHA-1 前 5 位，完整密码与完整摘要都不出本机；这是本产品里**唯一**
+/// 会主动联网的检查，且必须由用户点按钮触发，不做后台定时任务。
+#[tauri::command]
+async fn breach_check(state: State<'_, AppState>) -> Result<BreachReport, String> {
+    // 锁内只做拷贝：网络往返可能几秒，不能让整个保险库被一把锁摁住
+    let rows: Vec<(String, String, String)> = {
+        let guard = state.vault.lock().map_err(err)?;
+        let vault = guard.as_ref().ok_or("保险库未加载")?;
+        vault
+            .entries()
+            .map_err(err)?
+            .iter()
+            .map(|e| (e.id.clone(), e.title.clone(), e.password.clone()))
+            .collect()
+    };
+
+    let skipped = rows.iter().filter(|(_, _, p)| p.is_empty()).count() as u32;
+    let titles: std::collections::HashMap<String, String> =
+        rows.iter().map(|(id, t, _)| (id.clone(), t.clone())).collect();
+    let input: Vec<(String, String)> = rows
+        .into_iter()
+        .filter(|(_, _, p)| !p.is_empty())
+        .map(|(id, _, p)| (id, p))
+        .collect();
+    let checked = input.len() as u32;
+
+    let hits = tauri::async_runtime::spawn_blocking(move || vault_sync::check_breaches(&input))
+        .await
+        .map_err(|e| format!("检查线程失败：{e}"))??;
+
+    Ok(BreachReport {
+        checked,
+        skipped,
+        hits: hits
+            .into_iter()
+            .map(|(id, count)| BreachHit {
+                title: titles.get(&id).cloned().unwrap_or_default(),
+                entry_id: id,
+                count,
+            })
+            .collect(),
+    })
+}
+
 #[tauri::command(rename_all = "snake_case")]
 fn change_password(state: State<'_, AppState>, old_password: String, new_password: String) -> Result<(), String> {
     if new_password.chars().count() < 8 {
@@ -404,6 +466,7 @@ pub fn run() {
             toggle_favorite,
             totp_code,
             vault_health,
+            breach_check,
             change_password,
             list_backups,
             restore_backup,

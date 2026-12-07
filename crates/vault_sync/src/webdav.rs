@@ -50,7 +50,14 @@ impl WebDav {
                 SyncError::BadUrl(base.to_string())
             });
         }
-        let agent = ureq::AgentBuilder::new()
+        // ureq 2.x 不会自动启用任何 TLS 后端：不显式塞 connector，https 直接报
+// "no TLS backend is configured"。用 native-tls 走 Windows 的 schannel，
+// 既不引 OpenSSL，也不用 ring（mingw 下要额外配 cc 与汇编）。
+let tls = native_tls::TlsConnector::builder()
+    .build()
+    .map_err(|e| SyncError::Transport(format!("初始化 TLS 失败：{e}")))?;
+let agent = ureq::AgentBuilder::new()
+            .tls_connector(std::sync::Arc::new(tls))
             .timeout_connect(Duration::from_secs(10))
             // 整请求 60 秒：坚果云这类服务在首次创建大文件时会慢，但也不能无限等
             .timeout(Duration::from_secs(60))

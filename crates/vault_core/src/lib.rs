@@ -16,8 +16,8 @@ pub use generator::{generate, GenError, GenSpec};
 pub use match_url::{match_entries, match_entry, parse_site, MatchLevel, Site, SiteMatch};
 
 pub use model::{
-    health_report, is_common_password, now_secs, password_strength, Entry, EntryPreview, HealthIssue,
-    HealthReport, Payload, Snapshot,
+    health_report, is_common_password, now_secs, password_bits, password_strength, Entry,
+    EntryPreview, HealthEntry, HealthIssue, HealthReport, Payload, Snapshot,
 };
 pub use secret::LockedKey;
 pub use vault::{read_header, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};

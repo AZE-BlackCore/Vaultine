@@ -166,13 +166,16 @@ impl Payload {
     }
 }
 
-/// 密码强度：0 空 / 1 弱 / 2 一般 / 3 良好 / 4 强。
+/// 估算密码的「有效熵」（bit）。
 ///
-/// 按「长度 + 字符池」估熵，再用三条现实世界最常见的绕过手法打折：
+/// 先按长度 × 字符池算名义熵，再用三条现实世界最常见的绕过手法打折：
 /// 1. 变形替换（`P@ssw0rd!` 和 `password` 是同一档强度）；
 /// 2. 键盘序列 / 连续字符（`qwerty`、`1qaz2wsx`、`abcd1234` 的熵远低于字符池估算）；
 /// 3. 常见口令表（含去掉尾部数字后的词根）。
-pub fn password_strength(pwd: &str) -> u8 {
+///
+/// 这个数字只是给人看的量级参考，不是严格的密码学假设证明；
+/// 界面上的评级、体检里的「弱密码」判定都以它为准。
+pub fn password_bits(pwd: &str) -> u32 {
     if pwd.is_empty() {
         return 0;
     }
@@ -180,11 +183,9 @@ pub fn password_strength(pwd: &str) -> u8 {
     let lower = pwd.to_lowercase();
     let canonical = deobfuscate(&lower);
 
-    if len < 8 || is_common_password(&lower) || is_common_password(&canonical) {
-        return 1;
-    }
-    if is_trivial_pattern(&lower) {
-        return 1;
+    // 命中常见口令 / 键盘行走：长度再长，实际搜索空间也就字典那么大
+    if is_common_password(&lower) || is_common_password(&canonical) || is_trivial_pattern(&lower) {
+        return 8;
     }
 
     let mut pool = 0u32;
@@ -217,11 +218,24 @@ pub fn password_strength(pwd: &str) -> u8 {
     if has_repeat(&lower) {
         bits -= 8.0;
     }
+    bits.max(0.0).round() as u32
+}
 
-    match bits {
-        b if b >= 90.0 => 4,
-        b if b >= 64.0 => 3,
-        b if b >= 44.0 => 2,
+/// 密码强度：0 空 / 1 弱 / 2 一般 / 3 良好 / 4 强。
+///
+/// 不足 8 位一律算弱——密码管理器记的账号往往没有锁定策略，
+/// 「短但花」在离线爆破面前并不比长口令安全。
+pub fn password_strength(pwd: &str) -> u8 {
+    if pwd.is_empty() {
+        return 0;
+    }
+    if pwd.chars().count() < 8 {
+        return 1;
+    }
+    match password_bits(pwd) {
+        b if b >= 90 => 4,
+        b if b >= 64 => 3,
+        b if b >= 44 => 2,
         _ => 1,
     }
 }
@@ -307,9 +321,27 @@ pub fn is_common_password(pwd: &str) -> bool {
 pub struct HealthIssue {
     /// "high" | "medium"
     pub level: String,
+    /// 问题类别，前端按它筛选与配图标：
+    /// "common" | "weak" | "reused" | "similar" | "stale" | "http"
+    pub kind: String,
     pub entry_id: String,
     pub title: String,
     pub reason: String,
+}
+
+/// 单条目的体检结果。列表页直接渲染这个，不用再回头找条目。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct HealthEntry {
+    pub id: String,
+    pub title: String,
+    /// 0 空密码 / 1 弱 / 2 一般 / 3 良好 / 4 强
+    pub strength: u8,
+    /// 估算熵（bit）
+    pub bits: u32,
+    pub age_days: u32,
+    pub has_totp: bool,
+    /// 同上 kind 的集合，便于前端做标签与筛选
+    pub flags: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -318,10 +350,27 @@ pub struct HealthReport {
     pub total: u32,
     pub weak: u32,
     pub reused: u32,
+    pub similar: u32,
     pub stale: u32,
+    pub insecure_url: u32,
     pub totp_enabled: u32,
     pub avg_length: u32,
+    pub avg_bits: u32,
     pub issues: Vec<HealthIssue>,
+    pub entries: Vec<HealthEntry>,
+}
+
+/// 「同根不同尾」的归一：`Work@2024!` 与 `Work@2025!` 去掉尾部数字/符号后同根。
+/// 同根但不同密码 = 近似复用，改一处就能猜另一处，风险接近完全复用。
+fn stem_of(pwd: &str) -> String {
+    pwd.to_lowercase()
+        .trim_end_matches(|c: char| c.is_ascii_digit() || "!@#$%^&*._-".contains(c))
+        .to_string()
+}
+
+fn is_plain_http(url: &str) -> bool {
+    let u = url.trim().to_lowercase();
+    u.starts_with("http://")
 }
 
 pub fn health_report(entries: &[Entry]) -> HealthReport {
@@ -332,75 +381,165 @@ pub fn health_report(entries: &[Entry]) -> HealthReport {
     }
 
     let mut weak = 0u32;
+    let mut common = 0u32;
     let mut stale = 0u32;
+    let mut insecure_url = 0u32;
     let mut totp_enabled = 0u32;
     let mut len_sum = 0u32;
+    let mut bits_sum = 0u32;
     let mut issues = Vec::new();
+    let mut rows: Vec<HealthEntry> = Vec::with_capacity(entries.len());
 
-    // 重复密码统计（不区分大小写之外的归一，直接精确比对）
+    // 完全复用：同一个密码出现在几个条目里
     let mut counts: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     for e in entries {
         if !e.password.is_empty() {
             *counts.entry(e.password.as_str()).or_insert(0) += 1;
         }
     }
+
+    // 近似复用：同根词干下出现了不同密码（完全相同的交给上面的 counts）
+    let mut stems: std::collections::HashMap<String, std::collections::HashSet<&str>> =
+        std::collections::HashMap::new();
+    for e in entries {
+        if e.password.chars().count() >= 4 {
+            stems.entry(stem_of(&e.password)).or_default().insert(e.password.as_str());
+        }
+    }
+
     let mut reused = 0u32;
+    let mut similar = 0u32;
 
     for e in entries {
         let strength = password_strength(&e.password);
+        let bits = password_bits(&e.password);
         len_sum += e.password.chars().count() as u32;
+        bits_sum += bits;
         if e.totp_secret.as_deref().map(|s| !s.is_empty()).unwrap_or(false) {
             totp_enabled += 1;
         }
-        if strength <= 1 {
+
+        let mut flags: Vec<String> = Vec::new();
+
+        if strength <= 1 && !e.password.is_empty() {
             weak += 1;
+            let is_common = is_common_password(&e.password)
+                || is_common_password(&deobfuscate(&e.password.to_lowercase()));
+            if is_common {
+                common += 1;
+            }
+            flags.push(if is_common { "common" } else { "weak" }.into());
             issues.push(HealthIssue {
                 level: "high".into(),
+                kind: if is_common { "common" } else { "weak" }.into(),
                 entry_id: e.id.clone(),
                 title: e.title.clone(),
-                reason: if is_common_password(&e.password) {
-                    "使用了常见弱口令".into()
+                reason: if is_common {
+                    "使用了公开字典里的常见口令".into()
                 } else {
-                    "密码长度或复杂度不足".into()
+                    format!("强度不足：{} 位、约 {} bit", e.password.chars().count(), bits)
                 },
             });
         }
+
         if counts.get(e.password.as_str()).copied().unwrap_or(0) > 1 && !e.password.is_empty() {
             reused += 1;
+            flags.push("reused".into());
             issues.push(HealthIssue {
                 level: "high".into(),
+                kind: "reused".into(),
                 entry_id: e.id.clone(),
                 title: e.title.clone(),
                 reason: format!("与另外 {} 个条目重复使用同一密码", counts[e.password.as_str()] - 1),
             });
-        }
-        let age_days = (now.saturating_sub(e.updated_at)) / 86_400;
-        if age_days > 365 {
-            stale += 1;
+        } else if e.password.chars().count() >= 4
+            && stems.get(&stem_of(&e.password)).map(|s| s.len() > 1).unwrap_or(false)
+        {
+            similar += 1;
+            flags.push("similar".into());
             issues.push(HealthIssue {
                 level: "medium".into(),
+                kind: "similar".into(),
                 entry_id: e.id.clone(),
                 title: e.title.clone(),
-                reason: format!("上次更新于 {} 天前", age_days),
+                reason: "与其他条目只差几个字符（同根词干），改一处就能猜到另一处".into(),
             });
         }
+
+        let age_days = (now.saturating_sub(e.updated_at) / 86_400) as u32;
+        if age_days > 365 {
+            stale += 1;
+            flags.push("stale".into());
+            issues.push(HealthIssue {
+                level: "medium".into(),
+                kind: "stale".into(),
+                entry_id: e.id.clone(),
+                title: e.title.clone(),
+                reason: format!("上次更新于 {age_days} 天前"),
+            });
+        }
+
+        if is_plain_http(&e.url) {
+            insecure_url += 1;
+            flags.push("http".into());
+            issues.push(HealthIssue {
+                level: "medium".into(),
+                kind: "http".into(),
+                entry_id: e.id.clone(),
+                title: e.title.clone(),
+                reason: "网站使用明文 HTTP，密码可能在传输途中被截获".into(),
+            });
+        }
+
+        rows.push(HealthEntry {
+            id: e.id.clone(),
+            title: e.title.clone(),
+            strength,
+            bits,
+            age_days,
+            has_totp: e.totp_secret.as_deref().map(|s| !s.is_empty()).unwrap_or(false),
+            flags,
+        });
     }
 
-    issues.sort_by(|a, b| a.level.cmp(&b.level));
-    issues.truncate(12);
+    // 高危在前；同级里按 kind 的严重程度排，避免「弱密码」被 HTTP 提示埋掉
+    let kind_rank = |k: &str| match k {
+        "common" => 0,
+        "weak" => 1,
+        "reused" => 2,
+        "similar" => 3,
+        "stale" => 4,
+        _ => 5,
+    };
+    issues.sort_by(|a, b| {
+        a.level
+            .cmp(&b.level)
+            .then(kind_rank(&a.kind).cmp(&kind_rank(&b.kind)))
+    });
 
-    let penalty = weak * 8 + reused * 5 + stale * 3;
+    // 弱密码每项 6 分，其中常见口令按 10 分算（它比「长度不够」更糟）
+    let penalty = (weak.saturating_sub(common)) * 6
+        + common * 10
+        + reused * 7
+        + similar * 4
+        + stale * 3
+        + insecure_url * 2;
     let score = 100u32.saturating_sub(penalty).max(10);
+    let n = total.max(1);
 
     HealthReport {
         score,
         total,
         weak,
         reused,
+        similar,
         stale,
+        insecure_url,
         totp_enabled,
-        avg_length: len_sum / total.max(1),
+        avg_length: len_sum / n,
+        avg_bits: bits_sum / n,
         issues,
+        entries: rows,
     }
 }
 
@@ -444,6 +583,74 @@ mod tests {
         let report = health_report(&[a, b]);
         assert_eq!(report.reused, 2);
         assert!(report.score < 100);
+    }
+
+    #[test]
+    fn bits_track_length_and_charset() {
+        // 常见口令哪怕 12 位，熵也只有字典级别
+        assert!(password_bits("password2026") <= 8);
+        // 同样的长度，字符集越宽熵越高
+        assert!(password_bits("kR7#tqVz9!mLp2") > password_bits("krtqvzmlpabcde"));
+        // 空密码是 0，不是「很强」
+        assert_eq!(password_bits(""), 0);
+    }
+
+    #[test]
+    fn similar_passwords_are_flagged_once() {
+        let mut a = Entry::new("工作邮箱", "u", "Work@Vaultine#2024");
+        let mut b = Entry::new("工作网盘", "u", "Work@Vaultine#2025");
+        let mut c = Entry::new("别的", "u", "Unrelated-Secret-7788");
+        for e in [&mut a, &mut b, &mut c] {
+            e.updated_at = now_secs();
+        }
+        let report = health_report(&[a, b, c]);
+        assert_eq!(report.reused, 0, "不同密码不算完全复用");
+        assert_eq!(report.similar, 2, "同根词干的两条都该被标出来");
+        assert!(report
+            .entries
+            .iter()
+            .any(|row| row.flags.contains(&"similar".to_string())));
+        // 完全相同的密码只报 reused，不同时报 similar，两者不重复计
+        let same = health_report(&[
+            Entry::new("x", "u", "Same-Secret-9911"),
+            Entry::new("y", "u", "Same-Secret-9911"),
+        ]);
+        assert_eq!(same.reused, 2);
+        assert_eq!(same.similar, 0);
+    }
+
+    #[test]
+    fn plain_http_urls_are_flagged() {
+        let mut e = Entry::new("老站点", "u", "Str0ng#Passw0rd!77");
+        e.url = "http://legacy.example.com/login".into();
+        e.updated_at = now_secs();
+        let report = health_report(&[e]);
+        assert_eq!(report.insecure_url, 1);
+        assert_eq!(report.issues[0].kind, "http");
+
+        let mut https = Entry::new("新站点", "u", "Str0ng#Passw0rd!77");
+        https.url = "https://example.com/login".into();
+        https.updated_at = now_secs();
+        assert_eq!(health_report(&[https]).insecure_url, 0);
+    }
+
+    #[test]
+    fn report_lists_every_entry_not_just_first_dozen() {
+        // 旧实现把 issues 截断到 12 条，用户根本看不到剩下的问题
+        let entries: Vec<Entry> = (0..20)
+            .map(|i| {
+                // 密码各不相同也不共享词干，只触发「弱」不触发「复用 / 近似复用」
+                let mut e = Entry::new(format!("站点{i}"), "u", &format!("aaaaaaa{}", (b'a' + i as u8) as char));
+                e.updated_at = now_secs();
+                e
+            })
+            .collect();
+        let report = health_report(&entries);
+        assert_eq!(report.entries.len(), 20);
+        assert_eq!(report.weak, 20);
+        assert_eq!(report.reused, 0);
+        assert_eq!(report.issues.len(), 20, "每条弱口令都要有一条问题项");
+        assert_eq!(report.avg_length, 8);
     }
 
     #[test]

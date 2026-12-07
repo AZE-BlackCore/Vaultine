@@ -52,9 +52,24 @@ export interface VaultStatus {
 
 export interface HealthIssue {
   level: 'high' | 'medium' | string
+  /** common | weak | reused | similar | stale | http */
+  kind: string
   entry_id: string
   title: string
   reason: string
+}
+
+/** 单条目的体检结果，列表直接渲染 */
+export interface HealthEntry {
+  id: string
+  title: string
+  /** 0 空密码 · 1 弱 · 2 一般 · 3 良好 · 4 强 */
+  strength: number
+  /** 估算熵（bit） */
+  bits: number
+  age_days: number
+  has_totp: boolean
+  flags: string[]
 }
 
 export interface HealthReport {
@@ -62,10 +77,27 @@ export interface HealthReport {
   total: number
   weak: number
   reused: number
+  similar: number
   stale: number
+  insecure_url: number
   totp_enabled: number
   avg_length: number
+  avg_bits: number
   issues: HealthIssue[]
+  entries: HealthEntry[]
+}
+
+/** 泄露检测：只发 SHA-1 前 5 位，命中的条目才回来 */
+export interface BreachHit {
+  entry_id: string
+  title: string
+  count: number
+}
+
+export interface BreachReport {
+  checked: number
+  skipped: number
+  hits: BreachHit[]
 }
 
 export interface TotpCode {

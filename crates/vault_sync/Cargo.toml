@@ -12,5 +12,10 @@ thiserror = "2"
 # native-tls 走 Windows 自带的 schannel：不引入 OpenSSL，也不用 ring（后者在 mingw 下要
 # 单独配 cc/汇编）。代价是 TLS 行为跟随系统策略，对本项目够用。
 ureq = { version = "2", default-features = false, features = ["native-tls"] }
+# 注意：ureq 2.x 的 native-tls 只是「让你能把 native_tls::TlsConnector 传进去」，
+# 不会自动当默认后端。不显式 tls_config 的话 https 会报 "no TLS backend is configured"。
+native-tls = "0.2"
 base64 = "0.22"
 sha2 = "0.10"
+# 泄露检测只发 SHA-1 前 5 位（HIBP 的 k-anonymity 约定），前缀必须与官方一致
+sha1 = "0.10"

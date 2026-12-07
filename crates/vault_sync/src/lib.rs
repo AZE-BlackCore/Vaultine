@@ -7,10 +7,12 @@
 //!   而「自动合并」在条目被删改过的情况下会凭空复活已删的密码。宁可停下来让用户选方向。
 //! - **不删远端**。任何情况下都不对远端发 DELETE。
 
+pub mod breach;
 pub mod decision;
 pub mod state;
 pub mod webdav;
 
+pub use breach::{check as check_breaches, parse_range, sha1_hex};
 pub use decision::{decide, Action, ConflictKind, LocalStamp, RemoteStamp, SyncProgress};
 pub use state::{SyncConfig, SyncFile};
 pub use webdav::{SyncError, WebDav};
