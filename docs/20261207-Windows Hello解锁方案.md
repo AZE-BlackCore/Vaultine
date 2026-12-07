@@ -10,8 +10,24 @@
 **非目标**（明确不做，避免被误读成「更安全」）：
 
 - 不替代主密码。主密码仍是唯一的、可跨设备重建密钥的依据；Hello 材料只是一份「本机本账户可用的副本」。
+- **不能用于创建保险库**。这是硬约束，不是文案约定：没有库文件时，锁屏不出现 Hello 按钮、后端 `hello_enable` / `hello_unlock` 一律回 `no_vault`。新库的密钥必须由主密码经 Argon2 派生，Hello 没有任何捷径可走。
+- 不能用于跨设备重建密钥、不能用于恢复历史版本。这两件事都要求从主密码重新派生。
 - 不改变保险库文件格式。`.vault` 的头部、KDF 参数、AEAD 密文都不动。
 - 不做「记住密码自动登录」之类的功能扩张。
+
+### 1.1 「只辅助登录」是怎么被钉死的
+
+三个位置各拦一道，任意一道失效都不会退化成「能用 Hello 建库」：
+
+| 位置 | 条件 | 不满足时 |
+|---|---|---|
+| `LockScreen` | `helloReady = 库存在 && configured && available` | 不渲染按钮，只剩「设置主密码 / 创建保险库」 |
+| `hello_enable` | 库文件存在 | 回 `no_vault`「还没有保险库，请先用主密码创建」，不进 Hello 流程 |
+| `hello_unlock` | 库文件存在 | 回 `no_vault`，**连 Hello 对话框都不弹**（避免「按一下就能开新库」的错觉） |
+
+`hello_status` 的 `configured` 由 `is_configured()` 判定，三个条件全满足才算开启：库文件存在、材料里的 `vault` 路径等于当前库、材料里的 `salt` 等于当前文件头。所以删库、换库、改主密码、回滚到旧版本之后，锁屏按钮会自动消失，不需要用户点一次才吃到 `stale`。
+
+对应单测：`configured_is_false_without_vault_even_if_material_survives`、`configured_requires_matching_salt_and_path`。
 
 ## 二、两个必须分开看的问题
 
@@ -137,7 +153,8 @@ DPAPI 加密后的二进制，明文是：
 | `unavailable` | Hello 不可用（未配置 / 策略禁用 / 无设备） |
 | `busy` | Hello 设备正忙 |
 | `wrong_password` | 开启时主密码不正确 |
-| `no_vault` / `failed` | 其它 |
+| `no_vault` | **没有保险库文件：Hello 不负责创建，请先用主密码创建** |
+| `failed` | 其它（等线程、句柄等内部错误） |
 
 ## 八、安全边界（必须写进产品文案）
 
@@ -159,12 +176,15 @@ DPAPI 加密后的二进制，明文是：
 - [x] DPAPI 往返：密文 ≠ 明文；篡改一字节后解密失败
 - [x] 材料落盘是密文（文件里搜不到明文 salt）
 - [x] 材料损坏 / 版本号不认识 → 当「未开启」处理，不 panic
+- [x] 库文件不存在时 `hello_status.configured == false`，锁屏不出现 Hello 按钮（单测 `configured_is_false_without_vault_even_if_material_survives`）
+- [x] 库文件不存在时 `hello_enable` / `hello_unlock` 回 `no_vault`，不进 Hello 流程
+- [x] 材料 salt 与文件头不一致（改密 / 回滚）时 `configured == false`（单测 `configured_requires_matching_salt_and_path`）
 - [x] `hello_status` 在真机返回 `available: true`（本机 Goodix 指纹）
 - [x] 点「开启」能弹出系统 Hello 对话框（`CredentialUIBroker` 窗口出现）
 - [ ] **真机完成一次 Verified → 写材料 → 锁屏 Hello 解锁**（需本人按指纹，见下）
 - [x] 改主密码后材料被删除，UI 提示需重新开启（代码路径，未跑真机）
 - [x] 前端 `tsc --noEmit` 通过，`vite build` 通过
 - [x] `cargo test -p vault_core -p vault_crypto -p vault_bridge -p vault_sync` 全绿
-- [x] `cargo test -p vaultine --lib` 6 项通过（DPAPI 2 + Hello 材料 4）
+- [x] `cargo test -p vaultine --lib` 8 项通过（DPAPI 2 + Hello 材料 4 + 只辅助登录 2）
 
 **关于最后一项未勾**：Hello 验证需要真人在系统对话框上按指纹或输 PIN，无法自动化。验证做到「对话框确实弹出且进程在等待」为止，最后一步留给本人操作。

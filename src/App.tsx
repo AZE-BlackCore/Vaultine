@@ -152,6 +152,10 @@ export default function App() {
         } else if (e.code === 'not_enabled') {
           setAuthError('Windows Hello 解锁未开启，请用主密码解锁后在安全设置里开启')
           void refreshHello()
+        } else if (e.code === 'no_vault') {
+          // 库不存在：Hello 不负责创建，按钮马上收掉，回到「创建保险库」这一条路
+          setAuthError('还没有保险库，请先用主密码创建')
+          void refreshHello()
         } else {
           setAuthError(e.message)
         }

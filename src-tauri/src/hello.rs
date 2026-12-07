@@ -327,12 +327,30 @@ async fn ask_hello(hwnd: isize, message: &'static str) -> Result<(), HelloError>
     }
 }
 
+/// 是否真的「已为这份库开启」：库存在 + 材料属于这份库 + salt 与当前文件头一致。
+///
+/// 抽成纯函数是为了能被单测直接盯住——这三条任意一条不满足都必须报「未开启」，
+/// 尤其第一条：Hello 只辅助登录，库不存在时不能有任何可点的路径。
+fn is_configured(data_dir: &Path, vault_path: &Path) -> bool {
+    if !Vault::exists(vault_path) {
+        return false;
+    }
+    match (read_material(data_dir), Vault::open(vault_path)) {
+        (Some(m), Ok(v)) => same_path(Path::new(&m.vault), vault_path) && m.salt == v.salt_b64(),
+        _ => false,
+    }
+}
+
 #[tauri::command]
 pub fn hello_status(state: State<'_, AppState>) -> HelloStatus {
     let (available, detail) = win::availability();
-    let configured = read_material(&state.data_dir)
-        .map(|m| same_path(Path::new(&m.vault), &state.vault_path))
-        .unwrap_or(false);
+    // 三个条件同时成立才算「已开启」：
+    // 1) 库文件存在——Hello 只是主密码的辅助登录方式，没有库就没有可登录的对象，
+    //    这时候露出按钮只会诱导用户以为能「用 Hello 建库」；
+    // 2) 材料属于这份库；
+    // 3) 材料的 salt 与当前文件头一致——改主密码或回滚到旧版本都会让它失效，
+    //    与其等用户点了再报 stale，不如直接把按钮收掉。
+    let configured = is_configured(&state.data_dir, &state.vault_path);
     HelloStatus { available, configured, detail }
 }
 
@@ -344,6 +362,12 @@ pub async fn hello_enable(
     password: String,
 ) -> Result<(), HelloError> {
     let hwnd = hwnd_of(&window)?;
+
+    // Hello 只能「辅助登录」，不能「创建」：没有库文件时直接拒绝，
+    // 不给任何「先用 Hello 建一个空库」的路径。
+    if !Vault::exists(&state.vault_path) {
+        return Err(HelloError::new("no_vault", "还没有保险库，请先用主密码创建"));
+    }
 
     let (available, detail) = win::availability();
     if !available {
@@ -396,12 +420,23 @@ pub fn hello_disable(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 /// 解锁：Hello 验证 → 解 DPAPI → 校验材料对得上这份库 → 用文件密钥打开。
+///
+/// **只解锁已存在的库，绝不创建。** 没有库文件时直接回 `no_vault`，
+/// 不弹 Hello 对话框——否则用户会以为「按一下手指就能建个新库」，
+/// 而新库的密钥必须由主密码通过 Argon2 派生，这件事没有捷径。
 #[tauri::command]
 pub async fn hello_unlock(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<VaultMeta, HelloError> {
     let hwnd = hwnd_of(&window)?;
+
+    if !Vault::exists(&state.vault_path) {
+        return Err(HelloError::new(
+            "no_vault",
+            "还没有保险库：请先用主密码创建，Windows Hello 只用于辅助登录",
+        ));
+    }
 
     if !material_path(&state.data_dir).is_file() {
         return Err(HelloError::new("not_enabled", "尚未开启 Windows Hello 解锁"));
@@ -510,5 +545,86 @@ mod tests {
         let b = PathBuf::from("c:\\users\\x\\vaults\\PERSONAL.VAULT");
         assert!(same_path(&a, &b));
         assert!(!same_path(&a, &PathBuf::from("C:\\Users\\Y\\vaults\\personal.vault")));
+    }
+
+    /// 核心约束：Hello 只辅助登录，不能成为「建库」的入口。
+    /// 库文件不存在时，哪怕材料还在，也必须报「未开启」。
+    #[test]
+    fn configured_is_false_without_vault_even_if_material_survives() {
+        let dir = tmp_dir();
+        let vault_path = dir.join("gone.vault");
+        Vault::create(&vault_path, "TestMaster#2026").unwrap();
+        let salt = Vault::open(&vault_path).unwrap().salt_b64();
+
+        write_material(
+            &dir,
+            &Material {
+                v: MATERIAL_VERSION,
+                salt,
+                key: hex_encode(&[9u8; 32]),
+                vault: vault_path.display().to_string(),
+                created_at: 0,
+            },
+        )
+        .unwrap();
+        assert!(is_configured(&dir, &vault_path));
+
+        std::fs::remove_file(&vault_path).unwrap();
+        assert!(
+            !is_configured(&dir, &vault_path),
+            "库删了还报已开启，等于给了「用 Hello 建库」的错觉"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn configured_requires_matching_salt_and_path() {
+        let dir = tmp_dir();
+        let vault_path = dir.join("t.vault");
+        Vault::create(&vault_path, "TestMaster#2026").unwrap();
+        let salt = Vault::open(&vault_path).unwrap().salt_b64();
+
+        // salt 对不上（改过主密码 / 回滚到旧版本）
+        write_material(
+            &dir,
+            &Material {
+                v: MATERIAL_VERSION,
+                salt: "AAAAAAAAAAAAAAAAAAAAAA==".into(),
+                key: hex_encode(&[9u8; 32]),
+                vault: vault_path.display().to_string(),
+                created_at: 0,
+            },
+        )
+        .unwrap();
+        assert!(!is_configured(&dir, &vault_path));
+
+        // 路径对不上（材料属于另一份库）
+        write_material(
+            &dir,
+            &Material {
+                v: MATERIAL_VERSION,
+                salt: salt.clone(),
+                key: hex_encode(&[9u8; 32]),
+                vault: dir.join("other.vault").display().to_string(),
+                created_at: 0,
+            },
+        )
+        .unwrap();
+        assert!(!is_configured(&dir, &vault_path));
+
+        // 都对得上
+        write_material(
+            &dir,
+            &Material {
+                v: MATERIAL_VERSION,
+                salt,
+                key: hex_encode(&[9u8; 32]),
+                vault: vault_path.display().to_string(),
+                created_at: 0,
+            },
+        )
+        .unwrap();
+        assert!(is_configured(&dir, &vault_path));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

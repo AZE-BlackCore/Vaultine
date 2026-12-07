@@ -290,6 +290,13 @@ export default function SettingsModal({
               : '演示模式没有系统凭据可用'}
           </p>
 
+          {desktop && (
+            <p className="set-hint">
+              <b>它只是主密码的辅助登录方式</b>：创建保险库、换到新设备重建密钥、恢复历史版本，
+              都仍然只能走主密码。关掉它不会锁死保险库，随时可以用主密码进来。
+            </p>
+          )}
+
           {desktop && hello?.configured && (
             <>
               <p className="set-hint">
