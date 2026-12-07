@@ -609,6 +609,7 @@ export default function App() {
           open={settingsOpen}
           desktop={isDesktop}
           revision={meta?.revision ?? null}
+          vaultPath={meta?.path ?? status?.path ?? ''}
           onClose={() => setSettingsOpen(false)}
           onSubmit={changePassword}
           listBackups={listBackups}

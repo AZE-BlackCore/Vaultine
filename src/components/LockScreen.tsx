@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { isDesktop } from '../api'
+import { APP_VERSION } from '../version'
 
 interface Props {
   exists: boolean
@@ -104,6 +105,8 @@ export default function LockScreen({
         <span>无云端依赖</span>
         <span className="sep" />
         <span>主密码永不离开设备</span>
+        <span className="sep" />
+        <span>v{APP_VERSION}</span>
       </div>
     </div>
   )

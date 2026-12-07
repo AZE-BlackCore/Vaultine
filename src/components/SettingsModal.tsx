@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, strengthOf } from '../api'
 import { relTime } from '../format'
 import { readCloseToTray, writeCloseToTray } from '../prefs'
+import { APP_BUILD, APP_BLURB, APP_NAME, APP_TAGLINE, APP_VERSION } from '../version'
 import type { BackupInfo, HelloStatus } from '../types'
 
 interface Props {
@@ -9,6 +10,8 @@ interface Props {
   desktop: boolean
   revision: number | null
   hello: HelloStatus | null
+  /** 关于区块里要显示库文件位置，空串表示还没拿到 */
+  vaultPath: string
   onClose: () => void
   onSubmit: (oldPassword: string, newPassword: string) => Promise<void>
   listBackups: () => Promise<BackupInfo[]>
@@ -24,6 +27,7 @@ export default function SettingsModal({
   desktop,
   revision,
   hello,
+  vaultPath,
   onClose,
   onSubmit,
   listBackups,
@@ -370,6 +374,52 @@ export default function SettingsModal({
           </div>
           <p className="set-hint" style={{ marginTop: 10 }}>
             收进托盘时保险库<b>不会</b>自动锁定。离开座位请按顶栏的锁形按钮，或用托盘菜单里的「锁定保险库」。
+          </p>
+        </div>
+
+        <div className="set-block set-block-sep">
+          <div className="set-label">
+            <span>关于</span>
+            <span className="set-rev">v{APP_VERSION}</span>
+          </div>
+
+          <div className="about-head">
+            <div className="about-logo">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4z" />
+                <circle cx="12" cy="11" r="2.2" />
+                <path d="M12 13.2V16" />
+              </svg>
+            </div>
+            <div className="about-title">
+              <b>{APP_NAME}</b>
+              <span>{APP_TAGLINE}</span>
+            </div>
+          </div>
+
+          <p className="set-hint" style={{ marginTop: 10 }}>{APP_BLURB}</p>
+
+          <div className="set-row" style={{ marginTop: 12 }}>
+            <span className="k">版本</span>
+            <span className="about-val">
+              v{APP_VERSION}
+              <span className="about-dim"> · 构建于 {APP_BUILD}</span>
+            </span>
+          </div>
+          <div className="set-row">
+            <span className="k">保险库</span>
+            <span className="about-val mono">{vaultPath || '—'}</span>
+          </div>
+          <div className="set-row">
+            <span className="k">运行形态</span>
+            <span className="about-val">
+              {desktop ? '桌面端（Tauri 2 · Rust · React 18）' : '浏览器演示模式（内存 mock，不读写文件）'}
+            </span>
+          </div>
+
+          <p className="set-hint" style={{ marginTop: 10 }}>
+            主密码、文件密钥、Hello 材料都不出本机；出问题的只有两件事——忘了主密码，或者丢了整个文件。
+            前者没有后门，后者靠历史版本与同步兜底。
           </p>
         </div>
       </div>
