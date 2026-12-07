@@ -4,6 +4,7 @@
 
 pub mod backup;
 pub mod generator;
+pub mod import;
 pub mod match_url;
 pub mod model;
 pub mod portable;
@@ -13,6 +14,7 @@ pub mod vault;
 
 pub use backup::BackupInfo;
 pub use generator::{generate, GenError, GenSpec};
+pub use import::{parse as parse_import, Outcome as ImportOutcome, Source as ImportSource};
 pub use match_url::{match_entries, match_entry, parse_site, MatchLevel, Site, SiteMatch};
 
 pub use model::{

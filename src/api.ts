@@ -14,6 +14,7 @@ import type {
   HealthReport,
   HelloErrorInfo,
   HelloStatus,
+  ImportReport,
   NativeHostStatus,
   SyncConfigInput,
   SyncOutcome,
@@ -544,10 +545,13 @@ export const api = {
     return invoke<number>('export_entries', { format, include_secrets: includeSecrets, path })
   },
 
-  /** 从 CSV 导入，返回 `[新增条数, 因重复跳过条数]` */
-  async importCsv(path: string): Promise<[number, number]> {
+  /**
+   * 从文件导入条目。格式由后端按内容判断：Bitwarden（JSON / CSV）、本程序导出、通用 CSV。
+   * `source` 是识别结果，界面据此显示「这份文件被当成什么处理了」。
+   */
+  async importFile(path: string): Promise<ImportReport> {
     if (!isDesktop) throw new Error('演示模式不支持导入')
-    return invoke<[number, number]>('import_csv', { path })
+    return invoke<ImportReport>('import_file', { path })
   },
 
   /**

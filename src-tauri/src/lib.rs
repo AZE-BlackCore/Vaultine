@@ -402,22 +402,41 @@ fn restrict_file_acl(path: &str) {
     }
 }
 
-/// 从 CSV 导入条目。返回 `(新增, 因重复跳过)`。
+/// 导入结果：界面按 `source` 告诉用户「这份文件被当成什么处理了」。
+#[derive(Serialize)]
+struct ImportReport {
+    added: usize,
+    skipped: usize,
+    /// "Bitwarden JSON" / "Bitwarden CSV" / "Vaultine JSON" / "CSV"
+    source: String,
+    /// 认出来但没落成条目的行数（空行、只有标题的占位）
+    dropped: usize,
+}
+
+/// 从文件导入条目，格式靠内容判断（Bitwarden JSON/CSV、本程序导出、通用 CSV）。
+///
+/// 不信任文件本身：先判存在、限 16MB、强制 UTF-8；识别不出格式整体拒绝，不做「猜着导入」。
 #[tauri::command(rename_all = "snake_case")]
-fn import_csv(state: State<'_, AppState>, path: String) -> Result<(usize, usize), String> {
+fn import_file(state: State<'_, AppState>, path: String) -> Result<ImportReport, String> {
     if !std::path::Path::new(&path).exists() {
         return Err(format!("找不到文件：{path}"));
     }
     let meta = std::fs::metadata(&path).map_err(err)?;
-    if meta.len() > 8 * 1024 * 1024 {
-        return Err("文件超过 8 MB，先确认它确实是密码表 CSV".into());
+    if meta.len() > 16 * 1024 * 1024 {
+        return Err("文件超过 16 MB，先确认它确实是密码表导出".into());
     }
     let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("读取失败（CSV 需要 UTF-8 编码）：{e}"))?;
-    let entries = vault_core::portable::parse_csv(&text).map_err(err)?;
+        .map_err(|e| format!("读取失败（导出文件需要 UTF-8 编码）：{e}"))?;
+    let parsed = vault_core::parse_import(&text).map_err(err)?;
     let mut guard = state.vault.lock().map_err(err)?;
     let vault = guard.as_mut().ok_or("保险库未解锁")?;
-    vault.import_entries(entries).map_err(err)
+    let (added, skipped) = vault.import_entries(parsed.entries).map_err(err)?;
+    Ok(ImportReport {
+        added,
+        skipped,
+        source: parsed.source.label().to_string(),
+        dropped: parsed.dropped,
+    })
 }
 
 /// 「关闭窗口时最小化到托盘」开关。偏好存在前端 localStorage，启动时重新推给 Rust，
@@ -570,7 +589,7 @@ pub fn run() {
             restore_backup,
             touch_activity,
             export_entries,
-            import_csv,
+            import_file,
             set_close_to_tray,
             confirm_bridge_save,
             generate_password,

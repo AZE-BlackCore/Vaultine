@@ -27,6 +27,15 @@ export interface Entry {
   revision: number
 }
 
+/** 导入结果。`source` 是后端按内容识别出的来源，例如「Bitwarden JSON」 */
+export interface ImportReport {
+  added: number
+  skipped: number
+  source: string
+  /** 认出来但没落成条目的行数（空行、只有标题的占位） */
+  dropped: number
+}
+
 export interface KdfParams {
   m_cost: number
   t_cost: number

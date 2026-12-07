@@ -111,7 +111,10 @@ pub fn to_json(entries: &[Entry], include_secrets: bool) -> Result<String> {
 /* ------------------------------------------------------------------ */
 
 /// RFC 4180 状态机：支持 `""` 转义、字段内逗号 / 换行、CRLF 与 LF 混用。
-fn parse_rows(text: &str) -> Vec<Vec<String>> {
+///
+/// `pub(crate)`：Bitwarden 那份 CSV 的表头（`login_username` 之类）通用解析器认不出，
+/// 由 [`crate::import`] 复用同一个状态机按它自己的列名走一遍。
+pub(crate) fn parse_rows(text: &str) -> Vec<Vec<String>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut row: Vec<String> = Vec::new();

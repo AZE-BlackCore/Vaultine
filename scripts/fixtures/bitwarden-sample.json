@@ -1,0 +1,79 @@
+{
+  "encrypted": false,
+  "folders": [
+    { "id": "11111111-1111-1111-1111-111111111111", "name": "工作" },
+    { "id": "22222222-2222-2222-2222-222222222222", "name": "自用" }
+  ],
+  "items": [
+    {
+      "id": "a1",
+      "organizationId": null,
+      "folderId": "11111111-1111-1111-1111-111111111111",
+      "type": 1,
+      "reprompt": 0,
+      "name": "GitHub",
+      "notes": "工作账号，开了 2FA",
+      "favorite": true,
+      "fields": [
+        { "name": "恢复码", "value": "AAAA-BBBB-CCCC", "type": 1 },
+        { "name": "部门", "value": "平台组", "type": 0 }
+      ],
+      "login": {
+        "uris": [
+          { "match": null, "uri": "https://github.com" },
+          { "match": 1, "uri": "https://gist.github.com" }
+        ],
+        "username": "dev@example.com",
+        "password": "Gh!7pQz#2mNvLr9X",
+        "totp": "otpauth://totp/GitHub:dev?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
+      },
+      "creationDate": "2023-05-01T10:00:00.000Z",
+      "revisionDate": "2026-01-15T08:30:00.000Z"
+    },
+    {
+      "id": "a2",
+      "folderId": "22222222-2222-2222-2222-222222222222",
+      "type": 1,
+      "name": "知乎",
+      "favorite": false,
+      "login": {
+        "uris": [{ "match": null, "uri": "https://www.zhihu.com/signin" }],
+        "username": "me@zhihu.com",
+        "password": "Zhihu-Pass-2026!"
+      },
+      "revisionDate": "2025-11-02T03:04:05.000Z"
+    },
+    {
+      "id": "a3",
+      "type": 2,
+      "name": "路由器说明书",
+      "notes": "管理口 http://192.168.1.1\n默认账号 root"
+    },
+    {
+      "id": "a4",
+      "type": 3,
+      "name": "招行 Visa",
+      "card": {
+        "cardholderName": "张三",
+        "brand": "Visa",
+        "number": "4111111111111111",
+        "expMonth": "09",
+        "expYear": "2029",
+        "code": "321"
+      }
+    },
+    {
+      "id": "a5",
+      "type": 4,
+      "name": "常用收货信息",
+      "identity": {
+        "firstName": "三",
+        "lastName": "张",
+        "email": "zhangsan@example.com",
+        "phone": "13800000000",
+        "address1": "某路 1 号",
+        "city": "杭州"
+      }
+    }
+  ]
+}

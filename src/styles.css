@@ -788,6 +788,17 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .set-warn{margin:10px 0 0;padding:8px 10px;border-radius:8px;background:rgba(233,90,90,.10);border:1px solid rgba(233,90,90,.32);color:#f0a1a1;font-size:11.5px;line-height:1.7}
 .set-ok{margin-top:10px;font-size:11.5px;color:#7fd39a;line-height:1.6}
 .set-block code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:var(--text-2);background:#0f141c;padding:1px 4px;border-radius:4px}
+/* 导入说明：条目化的「认哪些格式」，比一整段文字好扫 */
+.set-list{margin:8px 0 0;padding-left:16px;font-size:11.5px;line-height:1.75;color:var(--text-3)}
+.set-list li{margin:3px 0}
+.set-list b{color:var(--text-2);font-weight:600}
+.set-list-num{padding-left:18px}
+.set-details{margin-top:10px;font-size:11.5px;color:var(--text-3)}
+.set-details summary{cursor:pointer;color:var(--text-2);padding:3px 0;list-style:none}
+.set-details summary::-webkit-details-marker{display:none}
+.set-details summary::before{content:'▸ ';color:var(--text-3)}
+.set-details[open] summary::before{content:'▾ '}
+.set-details summary:hover{color:var(--text)}
 /* 浏览器插件保存确认框：域名是用户判断「该不该存」的唯一依据，所以单独放大 */
 .bridge-host{font-size:19px;font-weight:600;letter-spacing:.2px;margin-top:6px;word-break:break-all;color:var(--text)}
 .ghost-btn{

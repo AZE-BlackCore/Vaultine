@@ -70,17 +70,21 @@ export default function PortabilityModal({ open, desktop, count, onClose, onToas
     try {
       const { open: openFile } = await import('@tauri-apps/plugin-dialog')
       const picked = await openFile({
-        title: '选择要导入的 CSV',
+        title: '选择要导入的文件',
         multiple: false,
         directory: false,
-        filters: [{ name: 'CSV 表格', extensions: ['csv', 'txt'] }],
+        filters: [{ name: '密码表导出（JSON / CSV）', extensions: ['json', 'csv', 'txt'] }],
       })
       if (!picked || Array.isArray(picked)) return
       setBusy(true)
-      const [added, skipped] = await api.importCsv(picked)
-      setResult(`新增 ${added} 条${skipped > 0 ? `，跳过 ${skipped} 条（标题与账号已存在）` : ''}`)
+      const report = await api.importFile(picked)
+      const parts = [`新增 ${report.added} 条`]
+      parts.push(`来源：${report.source}`)
+      if (report.skipped > 0) parts.push(`跳过 ${report.skipped} 条（标题与账号已存在）`)
+      if (report.dropped > 0) parts.push(`另有 ${report.dropped} 条是空条目`)
+      setResult(parts.join('，'))
       await onImported()
-      if (added > 0) onToast(`导入 ${added} 条`)
+      if (report.added > 0) onToast(`导入 ${report.added} 条`)
     } catch (e) {
       setError(String(e))
     } finally {
@@ -90,7 +94,7 @@ export default function PortabilityModal({ open, desktop, count, onClose, onToas
 
   return (
     <div className="modal show" onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose() }}>
-      <div className="modal-card" style={{ width: 460, maxHeight: '84vh', overflowY: 'auto' }}>
+      <div className="modal-card" style={{ width: 520, maxHeight: '84vh', overflowY: 'auto' }}>
         <div className="modal-head">
           <h3>导入 / 导出</h3>
           <div className="close-x" onClick={() => !busy && onClose()}>✕</div>
@@ -140,19 +144,45 @@ export default function PortabilityModal({ open, desktop, count, onClose, onToas
         <div className="set-block set-block-sep">
           <div className="set-label">
             <span>导入</span>
-            <span className="set-rev">CSV</span>
+            <span className="set-rev">JSON / CSV</span>
           </div>
           <p className="set-hint">
-            支持本程序导出的 CSV，也认常见表头（<code>title</code> / 账号 / 密码 / 网址 / 备注 / 标签 等中英文字段，
-            顺序随意）。标题与账号都相同的条目会跳过，重复导入同一份文件不会翻倍。
+            格式按文件内容判断，不用管扩展名。认这几种：
+          </p>
+          <ul className="set-list">
+            <li>
+              <b>Bitwarden</b>：<code>.json</code>（不加密的那份）保真度最高，文件夹会变成标签，
+              多网址、TOTP 都能带过来；<code>.csv</code> 也能读，但只剩主要字段。
+            </li>
+            <li>
+              <b>本程序导出的 JSON</b>：换电脑时最省事的一条路，连同标签与 TOTP 一起搬。
+            </li>
+            <li>
+              <b>通用 CSV</b>：表头认中英文常见字段（标题 / 账号 / 密码 / 网址 / 备注 / 标签），顺序随意。
+            </li>
+          </ul>
+          <p className="set-hint">
+            判重口径是「标题 + 账号」全等：重复导入同一份文件不会翻倍，也不会覆盖已有条目。
+            Bitwarden 里的卡片、身份与安全笔记会保留成条目（账号密码位按最接近的字段放，其余进备注），
+            不会静默丢掉。加密导出（带密码保护的那份）读不了，导出时选未加密即可。
             KeePass <code>.kdbx</code> 属二期。
           </p>
+
+          <details className="set-details">
+            <summary>从 Bitwarden 导出怎么做</summary>
+            <ol className="set-list set-list-num">
+              <li>登录 Bitwarden 网页版 → 右上角头像 →「账户设置」</li>
+              <li>进「导出」页，文件格式选 <code>.json</code></li>
+              <li>点「导出保险库」，按提示输入主密码，文件就下到本机了</li>
+              <li>回到这里选那个文件；导完记得把下载目录里的明文删掉</li>
+            </ol>
+          </details>
 
           {result && <div className="set-ok">{result}</div>}
 
           <div className="set-actions">
             <button className="set-cancel" disabled={busy || !desktop} onClick={doImport}>
-              {busy ? '处理中…' : '选择 CSV 文件…'}
+              {busy ? '处理中…' : '选择文件…'}
             </button>
           </div>
         </div>

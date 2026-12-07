@@ -290,8 +290,11 @@ impl Vault {
                     continue;
                 }
                 e.id = uuid::Uuid::new_v4().to_string();
-                e.created_at = now;
-                e.updated_at = now;
+                // 沿用来源里的时间（Bitwarden 的 revisionDate / 本程序导出的 updated_at）：
+                // 体检里的「多久没改过」才有意义，否则一搬家就把所有旧密码洗成「刚更新」。
+                // 解析阶段没给出时间时会等于 0，这里再兜一次当前时间。
+                e.created_at = if e.created_at == 0 { now } else { e.created_at };
+                e.updated_at = if e.updated_at == 0 { now } else { e.updated_at };
                 e.revision = 1;
                 payload.entries.push(e);
                 added += 1;
