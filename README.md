@@ -220,14 +220,18 @@ npx tauri build --bundles nsis
 
 1. Chrome / Edge 打开 `chrome://extensions`（Edge 是 `edge://extensions`），开「开发者模式」，
    点「加载已解压的扩展程序」，选插件目录，记下卡片上显示的 32 位扩展 ID。
-2. 打开桌面端 → **安全设置 → 浏览器插件** → 把 ID 贴进去 → 「注册到浏览器」。
+2. 打开桌面端 → **安全设置 → 浏览器插件** → 把 ID 填进对应浏览器那一行 → 「注册到浏览器」。
+
+   三个浏览器加载**同一个插件目录**时 ID 是同一个，填 Chrome 一行后点「一键复制到另外两个」即可；
+   某个浏览器装的是商店版或另一份副本时 ID 不同，就填在它自己那一行。三者指向同一份 manifest、
+   同一个 `vaultine-bridge.exe`，也就是共用同一个桌面端和同一份保险库。
 
    桌面端会写好 manifest，并在 Chrome / Edge / Chromium 三个 HKCU 根键各登记一次，
-   **不需要管理员权限**；界面会实时显示三个浏览器各自的注册状态与 bridge 是否在位。
-   换 ID 就再填一次覆盖（只放行一个 ID，不做追加）；不想要了直接「撤销注册」。
-   **浏览器需要重启**才会重新读注册表。
+   **不需要管理员权限**；界面会实时显示三个浏览器各自的注册状态、bridge 是否在位，
+   以及当前 manifest 里放行了哪几个 ID。改动后覆盖写入（最多三个 ID，不做追加）；
+   不想要了直接「撤销注册」。**浏览器需要重启**才会重新读注册表。
 
-![安全设置里的浏览器插件区块：bridge 在位、三个浏览器均已注册](docs/screenshots/native-host-registered.png)
+![安全设置里的浏览器插件区块：三个浏览器各一行 ID，注册后显示已放行的 ID 与三个 ✓](docs/screenshots/native-host-registered.png)
 
 习惯命令行或要做自动化时，`scripts\install-native-host.ps1 -ExtensionId <ID>` 仍然可用，
 做的事和界面里那一下完全相同。
@@ -376,8 +380,9 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
     无头自动化加载未打包扩展不可行，需要人工在 `chrome://extensions` 里加载 `extension\` 目录。
     桌面端侧的桥与匹配逻辑已用 `scripts/bridge-selftest.mjs` 全链路实测（见构建记录第十二节），
     但「填充进真实表单」「填充后 DevTools 里有没有密码残留」这两项还缺人工验证。
-12. 扩展 ID 未固定（未写 `manifest.key`）。重新加载目录后 ID 可能变化，要重跑
-    `install-native-host.ps1 -ExtensionId <新ID>`，否则扩展会报「连不上桌面端」。
+12. 扩展 ID 未固定（未写 `manifest.key`）。重新加载目录后 ID 可能变化，要回设置页把新 ID 填进去
+    重新注册，否则扩展会报「连不上桌面端」。三个浏览器各自装在不同路径时 ID 各不相同，
+    这时要分别填三行（manifest 最多放行三个 ID，正好一个浏览器一个）。
 13. 按站点开启自动填充后，该站点一旦被 XSS 或第三方脚本污染，密码填进页面的那一刻就能被读到——这是自动填充本身的代价，不是实现缺陷。缓解手段是「默认关 + 按站点开 + 只填顶层 + 精确唯一才填」。
     同时 host_permissions 让扩展具备读取所有页面 DOM 的权限，chrome://extensions 里会显示「读取和更改您在所访问网站上的所有数据」。
 14. 同步服务端要支持 `PROPFIND`（depth 0）、`GET`、`PUT`、`MKCOL` 这四个方法。只给文件浏览、不给写权限的

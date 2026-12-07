@@ -35,6 +35,14 @@ foreach ($id in $ExtensionId) {
     }
 }
 
+# 与桌面端同一套语义：归一化 → 去重 → 上限三个。
+# 三个浏览器加载同一份 extension 目录时 ID 相同，去重后只剩一条；装在不同路径时才有三条。
+$ExtensionId = @($ExtensionId | ForEach-Object { $_.Trim().ToLower() } | Select-Object -Unique)
+if ($ExtensionId.Count -eq 0) { throw '至少要给一个扩展 ID' }
+if ($ExtensionId.Count -gt 3) {
+    throw "最多三个扩展 ID（Chrome / Edge / Chromium 各一个）；多写一条就等于多放行一个扩展"
+}
+
 if (-not (Test-Path -LiteralPath $BridgePath)) {
     throw "找不到 bridge 可执行文件：$BridgePath。先构建 crate vault_bridge，或改用 -BridgePath 指定。"
 }

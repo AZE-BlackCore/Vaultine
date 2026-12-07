@@ -321,13 +321,13 @@ const mockMeta = (): VaultMeta => ({
 })
 
 /* Native host 的演示状态：浏览器里没法写注册表，这里只模拟交互，界面能走完整流程 */
-let mockHostId: string | null = null
+let mockHostIds: string[] = []
 const mockHostBrowsers = () =>
-  ['Chrome', 'Edge', 'Chromium'].map((name) => ({ name, registered: mockHostId !== null }))
+  ['Chrome', 'Edge', 'Chromium'].map((name) => ({ name, registered: mockHostIds.length > 0 }))
 
 function mockNativeHost(): NativeHostStatus {
   return {
-    extension_id: mockHostId,
+    extension_ids: mockHostIds,
     manifest_path: '%LOCALAPPDATA%\\Vaultine\\native-host\\io.vaultine.bridge.json',
     bridge_path: '%LOCALAPPDATA%\\Vaultine\\vaultine-bridge.exe',
     bridge_found: true,
@@ -335,13 +335,13 @@ function mockNativeHost(): NativeHostStatus {
   }
 }
 
-function mockNativeHostRegister(id: string): NativeHostStatus {
-  mockHostId = id
+function mockNativeHostRegister(ids: string[]): NativeHostStatus {
+  mockHostIds = ids
   return mockNativeHost()
 }
 
 function mockNativeHostUnregister(): NativeHostStatus {
-  mockHostId = null
+  mockHostIds = []
   return mockNativeHost()
 }
 
@@ -623,13 +623,16 @@ export const api = {
     return invoke<NativeHostStatus>('native_host_status')
   },
 
-  /** 把用户填的扩展 ID 写进 manifest 与三个 HKCU 根键；只放行这一个 ID。 */
-  async nativeHostRegister(extensionId: string): Promise<NativeHostStatus> {
-    const id = extensionId.trim().toLowerCase()
+  /** 把用户填的扩展 ID（一到三个）写进 manifest 与三个 HKCU 根键；覆盖写，不追加。 */
+  async nativeHostRegister(extensionIds: string[]): Promise<NativeHostStatus> {
+    const ids = [...new Set(extensionIds.map((s) => s.trim().toLowerCase()).filter(Boolean))]
+    if (ids.length === 0) throw new Error('至少填一个扩展 ID')
     // 前端先挡一次：ID 手抄容易错位，回到 Rust 再报错体验太绕
-    if (!/^[a-p]{32}$/.test(id)) throw new Error('扩展 ID 是 32 个 a–p 的字母')
-    if (!isDesktop) return mockNativeHostRegister(id)
-    return invoke<NativeHostStatus>('native_host_register', { extensionId: id })
+    for (const id of ids) {
+      if (!/^[a-p]{32}$/.test(id)) throw new Error(`扩展 ID 格式不对：${id}`)
+    }
+    if (!isDesktop) return mockNativeHostRegister(ids)
+    return invoke<NativeHostStatus>('native_host_register', { extensionIds: ids })
   },
 
   async nativeHostUnregister(): Promise<NativeHostStatus> {

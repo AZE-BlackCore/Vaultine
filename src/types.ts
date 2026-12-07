@@ -189,10 +189,11 @@ export interface BrowserBinding {
 
 /**
  * Native Messaging host 的注册状态。
- * `extension_id` 取自已写下的 manifest；为 null 表示还没有任何扩展被放行。
+ * `extension_ids` 取自写下的 manifest：空数组表示还没有任何扩展被放行；
+ * 三个浏览器加载同一份扩展目录时通常只有一条，装在不同路径时会是各自一条。
  */
 export interface NativeHostStatus {
-  extension_id: string | null
+  extension_ids: string[]
   manifest_path: string
   bridge_path: string
   bridge_found: boolean

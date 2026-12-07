@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { api, strengthOf } from '../api'
 import { relTime } from '../format'
-import { readCloseToTray, writeCloseToTray } from '../prefs'
+import { readCloseToTray, readHostIds, writeCloseToTray, writeHostIds } from '../prefs'
+import type { HostIds } from '../prefs'
 import { APP_BUILD, APP_BLURB, APP_NAME, APP_TAGLINE, APP_VERSION } from '../version'
 import type { BackupInfo, HelloStatus, NativeHostStatus } from '../types'
 
@@ -83,18 +84,23 @@ export default function SettingsModal({
 
   /* 浏览器插件的 native host：状态在打开弹窗时取一次，注册/撤销后直接用回执刷新 */
   const [host, setHost] = useState<NativeHostStatus | null>(null)
-  const [hostInput, setHostInput] = useState('')
+  const [hostIds, setHostIds] = useState<HostIds>(readHostIds)
   const [hostBusy, setHostBusy] = useState(false)
   const [hostErr, setHostErr] = useState<string | null>(null)
 
+  const filledIds = [hostIds.Chrome, hostIds.Edge, hostIds.Chromium]
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+
   const doHostRegister = async () => {
-    if (hostBusy || hostInput.trim().length === 0) return
+    if (hostBusy || filledIds.length === 0) return
     setHostBusy(true)
     setHostErr(null)
     try {
-      const next = await api.nativeHostRegister(hostInput)
+      const next = await api.nativeHostRegister(filledIds)
       setHost(next)
-      setHostInput(next.extension_id ?? hostInput)
+      // 只把服务端真正确认下来的 ID 留在输入框里：填错的那些不留在界面上冒充「已生效」
+      writeHostIds(hostIds)
     } catch (e) {
       setHostErr((e as { message?: string })?.message ?? String(e))
     } finally {
@@ -109,7 +115,9 @@ export default function SettingsModal({
     try {
       const next = await api.nativeHostUnregister()
       setHost(next)
-      setHostInput('')
+      const cleared: HostIds = { Chrome: '', Edge: '', Chromium: '' }
+      setHostIds(cleared)
+      writeHostIds(cleared)
     } catch (e) {
       setHostErr((e as { message?: string })?.message ?? String(e))
     } finally {
@@ -147,8 +155,19 @@ export default function SettingsModal({
       .nativeHostStatus()
       .then((s) => {
         setHost(s)
-        // 已注册时把当前 ID 填进输入框：用户想换 ID 就在原值上改，不用凭记忆重打
-        setHostInput(s.extension_id ?? '')
+        // 把 manifest 里已放行、但输入框还没出现的 ID 补进空位：
+        // 三个浏览器可能是同一个 ID，也可能各一个，按顺序填空位最简单也不会覆盖用户手填的值
+        if (s.extension_ids.length > 0) {
+          const slots: (keyof HostIds)[] = ['Chrome', 'Edge', 'Chromium']
+          const merged = readHostIds()
+          for (const id of s.extension_ids) {
+            if (slots.some((k) => merged[k].trim().toLowerCase() === id)) continue
+            const empty = slots.find((k) => merged[k].trim() === '')
+            if (empty) merged[empty] = id
+          }
+          setHostIds(merged)
+          writeHostIds(merged)
+        }
       })
       .catch(() => setHost(null))
   }, [open, listBackups])
@@ -405,17 +424,23 @@ export default function SettingsModal({
           <div className="set-label">
             <span>浏览器插件</span>
             <span className="set-rev">
-              {!desktop ? '演示模式' : !host ? '读取中…' : host.extension_id ? '已注册' : '未注册'}
+              {!desktop
+                ? '演示模式'
+                : !host
+                  ? '读取中…'
+                  : host.extension_ids.length === 0
+                    ? '未注册'
+                    : `已放行 ${host.extension_ids.length} 个 ID`}
             </span>
           </div>
           <p className="set-hint">
-            插件要通过 Native Messaging 才能找到桌面端，而浏览器的注册表里只认一个东西：
-            扩展的 32 位 ID。把 ID 填在这里点一下注册，桌面端就替你写好 manifest 和
-            Chrome / Edge / Chromium 三个 HKCU 根键（<b>不需要管理员权限</b>）。
+            插件要靠 Native Messaging 才能找到桌面端，而浏览器注册表里只认一个东西：扩展的 32 位 ID。
+            桌面端替你写好一份 manifest 和 Chrome / Edge / Chromium 三个 HKCU 根键（<b>不需要管理员权限</b>），
+            三个浏览器共用这一份 manifest，也就是共用同一个客户端、同一份保险库。
           </p>
           <p className="set-hint">
-            ID 在 <span className="mono">chrome://extensions</span> 的扩展卡片上：开「开发者模式」加载
-            <span className="mono">extension/</span> 或插件包后，卡片标题下面那串 a–p 字母就是。
+            三个浏览器加载<b>同一个</b> <span className="mono">extension/</span> 目录时 ID 是一样的，只填一行就够；
+            如果某个浏览器装的是商店版或另一份副本，ID 会不同，就把它填在自己那一行。
           </p>
 
           {!desktop && (
@@ -425,69 +450,101 @@ export default function SettingsModal({
           )}
 
           <>
-              <div className="set-row">
-                <span className="k">扩展 ID</span>
+            {(['Chrome', 'Edge', 'Chromium'] as const).map((name) => (
+              <div className="set-row" key={name}>
+                <span className="k">{name}</span>
                 <div className="pw-wrap">
                   <input
                     type="text"
                     spellCheck={false}
                     autoComplete="off"
-                    placeholder="32 个 a–p 的字母"
-                    value={hostInput}
+                    placeholder="32 个 a–p 的字母（不用就留空）"
+                    value={hostIds[name]}
                     disabled={hostBusy}
-                    onChange={(e) => setHostInput(e.target.value)}
+                    onChange={(e) => setHostIds({ ...hostIds, [name]: e.target.value })}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') void doHostRegister()
                     }}
                   />
                 </div>
               </div>
+            ))}
 
-              <div className="host-state">
-                {host && (
-                  <>
-                    <span className={`host-pill ${host.bridge_found ? 'ok' : 'bad'}`}>
-                      {host.bridge_found ? 'bridge 在位' : 'bridge 缺失'}
+            <p className="set-hint" style={{ marginTop: 6 }}>
+              Chrome 那一行填好后，可以
+              <button
+                className="link-btn"
+                disabled={hostBusy || hostIds.Chrome.trim() === ''}
+                onClick={() =>
+                  setHostIds({ ...hostIds, Edge: hostIds.Chrome.trim(), Chromium: hostIds.Chrome.trim() })
+                }
+              >
+                一键复制到另外两个
+              </button>
+              ——同目录加载时三者 ID 相同，这样填一次就行。
+            </p>
+
+            <div className="host-state">
+              {host && (
+                <>
+                  <span className={`host-pill ${host.bridge_found ? 'ok' : 'bad'}`}>
+                    {host.bridge_found ? 'bridge 在位' : 'bridge 缺失'}
+                  </span>
+                  {host.browsers.map((b) => (
+                    <span key={b.name} className={`host-pill ${b.registered ? 'ok' : ''}`}>
+                      {b.name} {b.registered ? '✓' : '—'}
                     </span>
-                    {host.browsers.map((b) => (
-                      <span key={b.name} className={`host-pill ${b.registered ? 'ok' : ''}`}>
-                        {b.name} {b.registered ? '✓' : '—'}
-                      </span>
-                    ))}
-                  </>
-                )}
-              </div>
-
-              {host && !host.bridge_found && (
-                <div className="set-error">
-                  找不到 vaultine-bridge.exe（{host.bridge_path}）。安装包装好就有；绿色版要连同它一起解压。
-                </div>
+                  ))}
+                </>
               )}
+            </div>
 
-              {hostErr && <div className="set-error">{hostErr}</div>}
-
-              <div className="set-actions">
-                {host?.extension_id && (
-                  <button className="set-cancel" disabled={hostBusy} onClick={() => void doHostUnregister()}>
-                    {hostBusy ? '处理中…' : '撤销注册'}
-                  </button>
-                )}
-                <button
-                  className="lock-btn"
-                  style={{ flex: 1, marginTop: 0 }}
-                  disabled={hostBusy || hostInput.trim().length === 0}
-                  onClick={() => void doHostRegister()}
-                >
-                  {hostBusy ? '写入中…' : host?.extension_id ? '更新放行的扩展' : '注册到浏览器'}
-                </button>
-              </div>
-
-              <p className="set-hint" style={{ marginTop: 10 }}>
-                安全边界：manifest 里只写你填的这一个 ID，多一条 origin 就等于多一个能调 bridge 的扩展，
-                所以这里不做「追加」只做覆盖。浏览器需要重启才会重新读注册表。
-                注册只写了「哪个扩展能连」，插件本身仍要你点一下才会填充——它拿不到静默读取的能力。
+            {host && host.extension_ids.length > 0 && (
+              <p className="set-hint" style={{ marginTop: 6 }}>
+                当前放行：
+                {host.extension_ids.map((id) => (
+                  <span key={id} className="mono">
+                    {' '}
+                    {id}
+                  </span>
+                ))}
               </p>
-            </>
+            )}
+
+            {host && !host.bridge_found && (
+              <div className="set-error">
+                找不到 vaultine-bridge.exe（{host.bridge_path}）。安装包装好就有；绿色版要连同它一起解压。
+              </div>
+            )}
+
+            {hostErr && <div className="set-error">{hostErr}</div>}
+
+            <div className="set-actions">
+              {host && host.extension_ids.length > 0 && (
+                <button className="set-cancel" disabled={hostBusy} onClick={() => void doHostUnregister()}>
+                  {hostBusy ? '处理中…' : '撤销注册'}
+                </button>
+              )}
+              <button
+                className="lock-btn"
+                style={{ flex: 1, marginTop: 0 }}
+                disabled={hostBusy || filledIds.length === 0}
+                onClick={() => void doHostRegister()}
+              >
+                {hostBusy
+                  ? '写入中…'
+                  : host && host.extension_ids.length > 0
+                    ? '更新放行的扩展'
+                    : '注册到浏览器'}
+              </button>
+            </div>
+
+            <p className="set-hint" style={{ marginTop: 10 }}>
+              安全边界：manifest 里只会写你填的这些 ID（最多三个），多一条 origin 就等于多一个能调 bridge 的扩展，
+              所以这里不做「追加」只做覆盖——撤销掉某个浏览器的 ID，它的插件立刻连不上。
+              浏览器需要重启才会重新读注册表。注册只写了「哪个扩展能连」，插件本身仍要你点一下才会填充。
+            </p>
+          </>
         </div>
 
         <div className="set-block set-block-sep">

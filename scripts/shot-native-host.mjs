@@ -101,20 +101,33 @@ const shoot = async (name) => {
 
 await shoot('native-host-empty.png')
 
-// 填入示例 ID（demo 里就是用户自己那条），点注册，看状态 pills 变成已注册
-log('fill:', await js(`(() => {
-  const inputs = [...document.querySelectorAll('.set-block input')];
-  const b = [...document.querySelectorAll('.set-block')].find((el) => el.textContent.includes('浏览器插件'));
-  const input = b.querySelector('input');
-  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'dggaikhafaceoibpmelilekelkebibee');
+// 演示场景：Chrome 填用户那条 ID，用「一键复制到另外两个」铺开，
+// 再把 Chromium 改成另一条（模拟商店版 / 另一份副本装的扩展 ID 不同），
+// 注册后应看到「已放行 2 个 ID」——去重和「三个浏览器共用一个客户端」都在这一张图里。
+const block = `[...document.querySelectorAll('.set-block')].find((el) => el.textContent.includes('浏览器插件'))`
+const setVal = (el, v) => `(() => {
+  const input = ${el};
+  Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(v)});
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  return inputs.length + '/filled';
+  return 'ok';
+})()`
+
+log('fill-chrome:', await js(setVal(`${block}.querySelector('input')`, 'dggaikhafaceoibpmelilekelkebibee')))
+await wait(300)
+
+log('copy-all:', await js(`(() => {
+  const btn = ${block}.querySelector('.link-btn');
+  if (!btn) return 'no-btn';
+  btn.click();
+  return 'clicked';
 })()`))
+await wait(300)
+
+log('fill-chromium:', await js(setVal(`${block}.querySelectorAll('input')[2]`, 'abcdefghijklmnopabcdefghijklmnop')))
 await wait(400)
 
 log('register:', await js(`(() => {
-  const b = [...document.querySelectorAll('.set-block')].find((el) => el.textContent.includes('浏览器插件'));
-  const btn = [...b.querySelectorAll('button')].find((x) => x.className.includes('lock-btn'));
+  const btn = ${block}.querySelector('.lock-btn');
   if (!btn) return 'no-btn';
   btn.click();
   return 'clicked';

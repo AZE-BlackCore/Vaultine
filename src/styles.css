@@ -840,3 +840,6 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .host-pill.ok{color:var(--green);border-color:rgba(84,190,140,.35);background:rgba(84,190,140,.08)}
 .host-pill.bad{color:var(--amber);border-color:rgba(214,158,74,.4);background:rgba(214,158,74,.08)}
 .set-hint .mono{font-family:ui-monospace,Consolas,'Courier New',monospace;font-size:10.5px;color:var(--text-2)}
+/* 行内「一键复制」这类小动作：看上去像链接，但仍是按钮，键盘也能到 */
+.link-btn{padding:0 2px;border:0;background:none;color:var(--accent);font:inherit;cursor:pointer;text-decoration:underline}
+.link-btn:disabled{color:var(--text-3);cursor:default;text-decoration:none}
