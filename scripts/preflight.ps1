@@ -91,6 +91,12 @@ if ($pkgVer -eq $tauriVer -and $tauriVer -eq $cargoVer) {
 }
 $version = $pkgVer
 
+# 插件版本独立于桌面端：两端生命周期不同，不参与「三处一致」，但必须存在且是合法 SemVer，
+# 否则打包出来的 zip 文件名会和 manifest 对不上。
+$extVer = (Get-Content -LiteralPath "$root\extension\manifest.json" -Raw | ConvertFrom-Json).version
+Write-Host "  扩展 manifest.json=$extVer（与桌面端版本相互独立）"
+if ($extVer -match '^\d+\.\d+\.\d+$') { Ok "扩展版本号 $extVer" } else { Bad "扩展版本号不是 X.Y.Z：$extVer" }
+
 # ---------------------------------------------------------------- 2. 前端
 Section '2/7 前端类型检查与构建'
 Push-Location -LiteralPath $root
@@ -250,24 +256,11 @@ Section '7/7 打包'
 if (-not $Pack) {
     Write-Host '  未指定 -Pack，跳过（需要打包时加 -Pack）' -ForegroundColor DarkGray
 } else {
-    $stage = Join-Path $root ("build\pack-stage-" + (Get-Date -Format 'HHmmss'))
-    New-Item -ItemType Directory -Path $stage -Force | Out-Null
-    Copy-Item -LiteralPath $exePath -Destination (Join-Path $stage 'Vaultine.exe')
-    Copy-Item -LiteralPath "$root\README.md" -Destination $stage
-    Copy-Item -LiteralPath "$root\docs" -Destination $stage -Recurse
-    # 截图与文档一起走，方便拿到包的人核对界面
-    $zip = Join-Path $root "release\Vaultine-$version-win-x64-portable.zip"
-    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
-
-    $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
-    $sumFile = Join-Path $root 'release\SHA256SUMS.txt'
-    "$hash  $(Split-Path -Leaf $zip)" | Set-Content -LiteralPath $sumFile -Encoding ASCII
-    $zipLen = (Get-Item -LiteralPath $zip).Length
-    Ok ("打包完成：{0}  {1:N0} 字节  SHA256={2}" -f (Split-Path -Leaf $zip), $zipLen, $hash)
-    # 暂存目录是自己刚建的中间产物，打包成功即清理，避免 build 下越堆越多
-    if ($zipLen -gt 0) { Remove-Item -LiteralPath $stage -Recurse -Force }
-    Write-Host "  校验文件：$sumFile" -ForegroundColor DarkGray
+    # 打包逻辑集中在 pack.ps1：桌面端与插件端是两个独立资产，各自版本号、各自分发。
+    # 这里只负责把桌面端打出来，插件端用 pack.ps1 -Target Extension。
+    & (Join-Path $PSScriptRoot 'pack.ps1') -Target Desktop
+    if ($LASTEXITCODE -ne 0) { Bad 'pack.ps1 打包失败' }
+    Write-Host "  插件端单独打包：pwsh -File scripts\pack.ps1 -Target Extension" -ForegroundColor DarkGray
 }
 
 # ---------------------------------------------------------------- 汇总

@@ -38,7 +38,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度、HIBP 泄露比对） | ✅ 已实现，24 个单测 + 26 项端到端实测 |
 | Tauri IPC 命令层（30 个命令，含 `clipboard::copy_secret`、5 个同步命令、4 个 Hello 命令与 `breach_check`） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 密码健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
-| 浏览器扩展 `extension/`（MV3，Chromium，0.3.0） | ✅ 代码完成；手动填充、生成密码已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
+| 浏览器扩展 `extension/`（MV3，Chromium，0.3.0） | ✅ 代码完成、独立打包为 `Vaultine-Extension-0.3.0.zip`；手动填充、生成密码已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
 | 构建（debug + release）与 93 + 8 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | S3 / 对象存储、定时自动同步、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
@@ -124,15 +124,33 @@ cargo build -p vaultine --release
 
 `release/` 是唯一的发包出口，里面的包只能由 `build` 的产物打出。
 
-### 发版：一条命令
+### 发版：桌面端与插件端分开打包
+
+两端分成两个独立资产，版本号互不绑定：
+
+| 资产 | 版本来源 | 内容 |
+|---|---|---|
+| `Vaultine-Desktop-<ver>-win-x64-setup.exe` | `package.json` | NSIS 安装包，装完即有 `vaultine.exe` 与 `vaultine-bridge.exe` |
+| `Vaultine-Desktop-<ver>-win-x64-portable.zip` | 同上 | 绿色版：两个 exe + `README.md` + `docs/` + 安装说明 |
+| `Vaultine-Extension-<extver>.zip` | `extension/manifest.json` | 插件包：`extension/` 原样 + native host 注册脚本 + 安装说明 |
+
+分开的理由很实际：桌面端是重量级 Rust 二进制、要过安装器实测，插件是纯前端文件、改一行就得让用户重新加载。
+合成一个包会让「插件只改了一行」也逼着重新发安装包，版本号还会互相绑架。
 
 ```powershell
-pwsh -File scripts\preflight.ps1          # 只检查
-pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写 release\SHA256SUMS.txt
+pwsh -File scripts\pack.ps1                     # 两端都打
+pwsh -File scripts\pack.ps1 -Target Desktop     # 只打桌面端
+pwsh -File scripts\pack.ps1 -Target Extension   # 只打插件端
+pwsh -File scripts\preflight.ps1                # 只跑发版门禁，不打包
+pwsh -File scripts\preflight.ps1 -Pack          # 门禁 + 桌面端打包
 ```
 
-依次做七件事：①三处版本号一致性 ②`tsc --noEmit` + `vite build` ③`build-test` 下全量单测
-④`build` 下 release 编译并断言零告警 ⑤`cargo audit` + `npm audit` ⑥签名状态检查 ⑦可选打包。
+打包脚本做三件事：按版本号命名产物、把超过 5 个的旧版本移进 `release\history\`、重算
+`release\SHA256SUMS.txt`（覆盖 release 根下所有资产，不再只有一行）。
+
+`preflight.ps1` 依次做六件事：①桌面端三处版本号一致性（插件版本单独校验格式，不要求对齐）
+②`tsc --noEmit` + `vite build` ③`build-test` 下全量单测 ④`build` 下 release 编译并断言零告警
+⑤`cargo audit` + `npm audit` ⑥签名状态检查，⑦可选打包。
 脚本按名字在 `PATH` 里找 `cargo` / `node` / `npm` / `cargo-audit`，找不到时才回退到脚本顶部记录的
 本地固定路径，所以换机器只要工具在 `PATH` 中就能直接用。
 
@@ -141,7 +159,7 @@ pwsh -File scripts\preflight.ps1 -Pack    # 检查通过后打便携包、重写
 （stderr 上的进度信息一合并就把 JSON 弄坏）；`npm audit` 必须显式加 `--registry=https://registry.npmjs.org`
 （npmmirror 不实现该接口会返回 404）。拉不到 advisory-db 时脚本退到本地缓存并明确告警，不会静默跳过。
 
-打出来的便携包留在 `release/`，**不入库**；对外分发的包走 GitCode Release 附件，配合 `SHA256SUMS.txt` 校验。
+打出来的包留在 `release/`，**不入库**；对外分发的包走 GitCode Release 附件，配合 `SHA256SUMS.txt` 校验。
 
 ### 安装包（NSIS）
 
@@ -150,7 +168,10 @@ $env:CARGO_TARGET_DIR="$PWD\build\target"
 npx tauri build --bundles nsis
 ```
 
-产物在 `build\target\release\bundle\nsis\Vaultine_<版本>_x64-setup.exe`，复制进 `release/` 即为分发资产。
+产物在 `build\target\release\bundle\nsis\Vaultine_<版本>_x64-setup.exe`，由 `pack.ps1` 复制成
+`release\Vaultine-Desktop-<版本>-win-x64-setup.exe`。
+`bundle.resources` 把 `vaultine-bridge.exe` 一并塞进安装目录——bridge 是桌面端的一部分，
+插件装不装都不影响它存在；少这一步，用户装完安装包还得自己找 bridge 复制过去。
 配置是 `installMode: currentUser`、语言 `SimpChinese`、`publisher: AZE`，装到 `%LOCALAPPDATA%\Vaultine`，
 不需要管理员权限，也不写 `Program Files`。
 
@@ -194,7 +215,9 @@ npx tauri build --bundles nsis
 `extension/` 是一个 Manifest V3 扩展。它自己**不存任何凭据**，每次填充都现问桌面端，密码只在
 「用户点了一下 + 域名匹配 + 保险库已解锁」三个条件同时成立时才从主进程出来。
 
-**安装分两步**（开发期）：
+**安装分两步**（开发期）。用打包好的 `release\Vaultine-Extension-<版本>.zip` 时，第 1 步改成
+「先解压到一个固定目录，再选那个目录」——浏览器是按目录加载的，解压后别删；包里的 `安装说明.txt`
+写了完整步骤，`native-host\` 下带着注册脚本。
 
 1. Chrome / Edge 打开 `chrome://extensions`（Edge 是 `edge://extensions`），开「开发者模式」，
    点「加载已解压的扩展程序」，选 `extension\` 目录，记下卡片上显示的扩展 ID。
@@ -207,9 +230,10 @@ npx tauri build --bundles nsis
    脚本会把 manifest 写到 `%LOCALAPPDATA%\Vaultine\native-host\`，并在 Chrome / Edge / Chromium
    三个根键下各注册一次。**浏览器需要重启**才会重新读注册表。撤销用 `uninstall-native-host.ps1`。
 
-`vaultine-bridge.exe` 必须与 `vaultine.exe` 放在同一目录（bridge 默认就在同目录找桌面端）。
-**当前 0.1.0 安装包里还没有这个文件**——插件与安装包的集成（`bundle.resources` + 安装时写注册表）
-排在下一轮，暂时需要 `cargo build -p vault_bridge --release` 后手动复制到安装目录。
+`vaultine-bridge.exe` 与 `vaultine.exe` 同目录即可：安装包现在通过 `bundle.resources` 把 bridge 一起装进
+`%LOCALAPPDATA%\Vaultine\`，绿色版则两个 exe 并排放在解压目录里，都不需要再手动复制。
+注册脚本默认就找 `%LOCALAPPDATA%\Vaultine\vaultine-bridge.exe`，绿色版用户请加
+`-BridgePath <解压目录>\vaultine-bridge.exe`。
 
 **能做什么**：
 
@@ -340,6 +364,9 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
 8. 托盘图标的左键单击与右键菜单点击无法在无头环境里模拟，需要人工点一次确认；
    菜单项绑定的代码路径（`show_main` / `lock_from_tray`）已审读，但没有自动化实测覆盖。
 9. 窗口收进托盘后 WebView2 会节流后台定时器，「空闲 10 分钟自动锁定」可能被推迟。
+10. 插件包只提供「加载已解压的扩展程序」这一种装法：未上架商店、也没有签名证书，所以没有 `.crx`。
+    native host 的注册仍然要手动跑一次脚本（安装器只负责把 bridge 装到位，不写注册表），
+    因为扩展 ID 只有用户加载之后才知道。
    空闲计时仍在渲染进程里，没挪到 Rust 侧；离开座位请手动锁定或用托盘的「锁定保险库」。
 10. 无边框窗口目前是直角，未做 Windows 11 圆角。
 11. 浏览器扩展**的自动填充没有在真实浏览器里跑过**：手动填充与桥已端到端实测；自动填充只能人工验证——Chrome 137 起移除了 `--load-extension` 命令行开关，

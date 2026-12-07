@@ -1,0 +1,228 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    把桌面端和浏览器插件分别打包进 release\，两者版本号各自独立。
+
+.DESCRIPTION
+    桌面端（版本取自 package.json）
+      Vaultine-Desktop-<ver>-win-x64-setup.exe    NSIS 安装包，取 build\target\release\bundle\nsis 的产物
+      Vaultine-Desktop-<ver>-win-x64-portable.zip 绿色版：Vaultine.exe + vaultine-bridge.exe + README + docs
+
+    插件端（版本取自 extension\manifest.json）
+      Vaultine-Extension-<extver>.zip             extension\ 原样打包，附 native host 注册脚本
+
+    为什么分成两个包：桌面端和插件的生命周期完全不同——桌面端是重量级 Rust 二进制、要过安装器实测，
+    插件是纯前端文件、改一行就得让用户重新加载；合成一个包会让「插件只改了一行」也逼着重新发安装包，
+    版本号也会互相绑架。分开打包后，各自按各自的节奏升版。
+
+    两个包都只从 build\ 的产物打出（BUILD_DIR_RULES），写完包统一重算 release\SHA256SUMS.txt，
+    并把超过 5 个的旧版本移进 release\history\。
+
+.PARAMETER Target
+    Desktop / Extension / All（默认 All）。
+
+.PARAMETER SkipChecks
+    跳过产物新鲜度检查（仅调试脚本时用）。
+
+.EXAMPLE
+    pwsh -File scripts\pack.ps1                 # 两个包都打
+    pwsh -File scripts\pack.ps1 -Target Extension
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('Desktop', 'Extension', 'All')]
+    [string]$Target = 'All',
+    [switch]$SkipChecks
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$releaseDir = Join-Path $root 'release'
+$historyDir = Join-Path $releaseDir 'history'
+$buildDir = Join-Path $root 'build'
+
+function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
+function Ok($msg) { Write-Host "  [完成] $msg" -ForegroundColor Green }
+function Note($msg) { Write-Host "  $msg" -ForegroundColor DarkGray }
+function Fail($msg, $detail) {
+    Write-Host "  [失败] $msg" -ForegroundColor Red
+    if ($detail) { Write-Host "         $detail" -ForegroundColor Red }
+    exit 1
+}
+function Warn($msg, $detail) {
+    Write-Host "  [注意] $msg" -ForegroundColor Yellow
+    if ($detail) { Write-Host "         $detail" -ForegroundColor Yellow }
+}
+
+New-Item -ItemType Directory -Force -Path $historyDir | Out-Null
+$stamp = Get-Date -Format 'HHmmss'
+$stage = Join-Path $buildDir "pack-stage-$stamp"
+
+function New-ZipFromStage([string]$stageDir, [string]$zipPath) {
+    if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+    # Compress-Archive 会把目录本身也塞进去，所以传 * 而不是目录路径
+    Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
+}
+
+# ------------------------------------------------------------------ 桌面端
+function Pack-Desktop {
+    Step '桌面端'
+
+    $ver = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+    $exe = Join-Path $buildDir 'target\release\vaultine.exe'
+    $bridge = Join-Path $buildDir 'target\release\vaultine-bridge.exe'
+    foreach ($f in @($exe, $bridge)) {
+        if (-not (Test-Path -LiteralPath $f)) {
+            Fail "缺少构建产物：$f" '先在 build\target 下编译：cargo build --release -p vaultine -p vault_bridge'
+        }
+    }
+    Note ("vaultine.exe        {0:N0} 字节  {1}" -f (Get-Item -LiteralPath $exe).Length, (Get-Item -LiteralPath $exe).LastWriteTime)
+
+    # bridge 与桌面端必须同时出现：插件端只负责发请求，真正握密码的是桌面端，
+    # 少一个 bridge，扩展装上去也只能显示「桌面端未启动」。
+    if (-not $SkipChecks) {
+        if ((Get-Item -LiteralPath $bridge).LastWriteTime -lt (Get-Item -LiteralPath $exe).LastWriteTime.AddDays(-1)) {
+            Warn 'vaultine-bridge.exe 比 vaultine.exe 老一天以上' '确认没漏编 vault_bridge'
+        }
+    }
+
+    $desktopStage = Join-Path $stage 'desktop'
+    New-Item -ItemType Directory -Force -Path $desktopStage | Out-Null
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $desktopStage 'Vaultine.exe')
+    Copy-Item -LiteralPath $bridge -Destination (Join-Path $desktopStage 'vaultine-bridge.exe')
+    Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $desktopStage
+    Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination $desktopStage -Recurse
+
+    $readme = @"
+Vaultine 桌面端 $ver（Windows x64 · 绿色版）
+
+1. 把整个目录放到一个固定位置（不要只拷 Vaultine.exe，vaultine-bridge.exe 要跟它同目录）。
+2. 双击 Vaultine.exe 启动，首次使用在主界面新建保险库，务必记牢主密码——没有找回通道。
+3. 图标进托盘即可常驻；锁屏后可用主密码或 Windows Hello 解锁。
+
+vaultine-bridge.exe 是浏览器插件的桥程序，扩展通过它来找桌面端，单独删掉它插件就用不了。
+
+校验：见 release\SHA256SUMS.txt。
+"@
+    Set-Content -LiteralPath (Join-Path $desktopStage '安装说明.txt') -Value $readme -Encoding utf8
+
+    $portable = Join-Path $releaseDir "Vaultine-Desktop-$ver-win-x64-portable.zip"
+    New-ZipFromStage $desktopStage $portable
+    Ok ("绿色版：{0}  {1:N0} 字节" -f (Split-Path -Leaf $portable), (Get-Item -LiteralPath $portable).Length)
+
+    # NSIS 安装包由 tauri build --bundles nsis 产出，这里只搬运改名，不重复打包
+    $nsis = Get-ChildItem -LiteralPath (Join-Path $buildDir 'target\release\bundle\nsis') -Filter '*-setup.exe' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $nsis) {
+        Warn '没找到 NSIS 安装包' '需要时执行：$env:CARGO_TARGET_DIR="$PWD\build\target"; npx tauri build --bundles nsis'
+    }
+    else {
+        $setup = Join-Path $releaseDir "Vaultine-Desktop-$ver-win-x64-setup.exe"
+        Copy-Item -LiteralPath $nsis.FullName -Destination $setup -Force
+        Ok ("安装包：{0}  {1:N0} 字节（源 {2}）" -f (Split-Path -Leaf $setup), (Get-Item -LiteralPath $setup).Length, $nsis.Name)
+    }
+}
+
+# ------------------------------------------------------------------ 插件端
+function Pack-Extension {
+    Step '插件端'
+
+    $extDir = Join-Path $root 'extension'
+    $manifestPath = Join-Path $extDir 'manifest.json'
+    if (-not (Test-Path -LiteralPath $manifestPath)) { Fail "找不到 $manifestPath" }
+
+    $mf = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $extVer = $mf.version
+    Note "manifest version：$extVer（与桌面端版本相互独立）"
+
+    if ($mf.manifest_version -ne 3) { Fail "manifest_version 应为 3，实际 $($mf.manifest_version)" }
+
+    # 打包前先确认 manifest 引用的文件都在：Chrome 对缺文件的报错只说「清单文件无效」，
+    # 用户根本看不出缺了哪个，所以在打包这一侧就卡住。
+    $needed = @()
+    if ($mf.background.service_worker) { $needed += $mf.background.service_worker }
+    if ($mf.action.default_popup) { $needed += $mf.action.default_popup }
+    foreach ($cs in @($mf.content_scripts)) { $needed += @($cs.js) }
+    $needed += @($mf.icons.PSObject.Properties.Value)
+    $needed += @($mf.action.default_icon.PSObject.Properties.Value)
+    $missing = $needed | Sort-Object -Unique | Where-Object { -not (Test-Path -LiteralPath (Join-Path $extDir $_)) }
+    if ($missing) { Fail ('manifest 引用了不存在的文件：' + ($missing -join ', ')) }
+    Ok "manifest 引用文件齐全（$((($needed | Sort-Object -Unique).Count)) 个）"
+
+    $extStage = Join-Path $stage 'extension'
+    New-Item -ItemType Directory -Force -Path $extStage | Out-Null
+    Copy-Item -Path (Join-Path $extDir '*') -Destination $extStage -Recurse
+    # native host 注册脚本跟着插件走：用户拿到 zip 就能自己完成注册，不用回头找仓库
+    $hostDir = Join-Path $extStage 'native-host'
+    New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $root 'scripts\install-native-host.ps1') -Destination $hostDir
+    Copy-Item -LiteralPath (Join-Path $root 'scripts\uninstall-native-host.ps1') -Destination $hostDir
+
+    $readme = @"
+Vaultine 浏览器插件 $extVer（Chromium / Manifest V3）
+
+安装（开发模式加载，未上架商店）：
+1. 把本压缩包解压到一个固定目录，之后不要删——浏览器是按住那个目录加载的。
+2. Chrome 打开 chrome://extensions（Edge 是 edge://extensions），打开右上角「开发者模式」，
+   点「加载已解压的扩展程序」，选择刚才解压出来的目录。
+3. 记下扩展卡片上显示的 ID（32 个 a-p 的字母），然后注册 native host：
+
+   powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1 -ExtensionId <扩展ID>
+
+   注册脚本默认去 %LOCALAPPDATA%\Vaultine\vaultine-bridge.exe 找桥程序；
+   绿色版用户请加 -BridgePath 指向解压目录里的 vaultine-bridge.exe。
+4. 注册完重启浏览器。
+
+插件本身不存任何密码：每次填充都现问桌面端，桌面端没解锁就填不出来。
+
+卸载：先 chrome://extensions 移除扩展，再跑 native-host\uninstall-native-host.ps1。
+"@
+    Set-Content -LiteralPath (Join-Path $extStage '安装说明.txt') -Value $readme -Encoding utf8
+
+    $zip = Join-Path $releaseDir "Vaultine-Extension-$extVer.zip"
+    New-ZipFromStage $extStage $zip
+    Ok ("插件包：{0}  {1:N0} 字节" -f (Split-Path -Leaf $zip), (Get-Item -LiteralPath $zip).Length)
+    return $extVer
+}
+
+# ------------------------------------------------------------------ 打包
+if ($Target -in @('Desktop', 'All')) { Pack-Desktop }
+if ($Target -in @('Extension', 'All')) { $null = Pack-Extension }
+
+if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+
+# ------------------------------------------------------------------ 历史归档
+# 每个组件各留最近 5 个版本，更旧的进 history\。按组件分组而不是按总数：
+# 两个包发版节奏不同，按总数算会把刚发的插件包挤掉。
+Step '归档旧包'
+# 旧命名（Vaultine-0.1.0-win-x64-*）也是桌面端的包，归到同一组，避免它们赖在 release 根里混淆视听
+$groups = Get-ChildItem -LiteralPath $releaseDir -File |
+    Where-Object { $_.Name -match '^Vaultine-' } |
+    Group-Object {
+        if ($_.Name -match '^Vaultine-Desktop-') { 'Desktop' }
+        elseif ($_.Name -match '^Vaultine-Extension-') { 'Extension' }
+        elseif ($_.Name -match '^Vaultine-\d') { 'Desktop' }
+        else { 'Other' }
+    }
+foreach ($g in $groups) {
+    $sorted = $g.Group | Sort-Object LastWriteTime -Descending
+    $sorted | Select-Object -Skip 5 | ForEach-Object {
+        Move-Item -LiteralPath $_.FullName -Destination (Join-Path $historyDir $_.Name) -Force
+        Note "归档：$($_.Name)"
+    }
+    Note "$($g.Name)：release 根保留 $(($sorted | Select-Object -First 5).Count) 个"
+}
+
+# ------------------------------------------------------------------ 哈希
+Step 'SHA256SUMS.txt'
+$assets = Get-ChildItem -LiteralPath $releaseDir -File | Where-Object { $_.Name -match '^Vaultine-.+\.(exe|zip)$' } | Sort-Object Name
+if (-not $assets) { Fail 'release\ 下没有任何 Vaultine 资产' }
+$lines = foreach ($a in $assets) {
+    $h = (Get-FileHash -LiteralPath $a.FullName -Algorithm SHA256).Hash
+    "$h  $($a.Name)"
+}
+Set-Content -LiteralPath (Join-Path $releaseDir 'SHA256SUMS.txt') -Value $lines -Encoding ASCII
+$lines | ForEach-Object { Note $_ }
+
+Write-Host ''
+Write-Host '打包完成：桌面端与插件端是两个独立资产，各自版本号，各自分发。' -ForegroundColor Green
