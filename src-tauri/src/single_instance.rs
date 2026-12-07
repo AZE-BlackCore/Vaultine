@@ -221,7 +221,7 @@ pub fn allow_being_raised() {
 pub fn ensure_single_instance() {
     // 只在 debug 构建里给自动化测试留一个逃生口：探针要能在用户正开着正式版的情况下
     // 起一个临时库实例去验窗口行为。release 构建里这个分支不存在，行为不变。
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, feature = "probe"))]
     if std::env::var_os("VAULTINE_NO_SINGLE_INSTANCE").is_some() {
         return;
     }

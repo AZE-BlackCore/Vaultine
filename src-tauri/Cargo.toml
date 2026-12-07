@@ -16,6 +16,8 @@ crate-type = ["rlib"]
 # 默认启用 custom-protocol：前端资源编译期嵌入 exe，不依赖 vite dev server
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# 仅供本地探针：release 下也能用 VAULTINE_NO_SINGLE_INSTANCE 起第二实例，正常打包不带这个 feature
+probe = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
