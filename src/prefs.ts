@@ -8,6 +8,9 @@
 /** 关闭窗口时收进托盘（'1'）还是直接退出（'0'）。Rust 侧默认收起。 */
 const CLOSE_TO_TRAY_KEY = 'vaultine.close-to-tray'
 
+/** 同一页面里改设置不会触发 storage 事件，用自定义事件通知顶栏按钮改提示文案。 */
+export const CLOSE_TO_TRAY_EVENT = 'vaultine:close-to-tray'
+
 export function readCloseToTray(): boolean {
   return localStorage.getItem(CLOSE_TO_TRAY_KEY) !== '0'
 }
@@ -18,6 +21,7 @@ export function writeCloseToTray(enabled: boolean): void {
   } catch {
     /* 隐私模式或配额满时放弃持久化，本次会话仍然生效 */
   }
+  window.dispatchEvent(new Event(CLOSE_TO_TRAY_EVENT))
 }
 
 /**

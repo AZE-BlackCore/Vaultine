@@ -694,14 +694,19 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 .tb-brand .tb-title b{color:var(--text-2);font-weight:600}
 
-.win-controls{display:flex;align-items:stretch;align-self:stretch;margin-left:6px}
+/* 46×42 的整格热区，视觉上贴近 Windows 原生标题按钮：
+   hover 半透明白、按下更深、关闭按钮 hover 红 / 按下深红、光标保持箭头（不是小手） */
+.win-controls{display:flex;align-items:stretch;align-self:stretch;flex:0 0 auto;margin-left:8px}
 .win-controls button{
-  width:46px;border:none;background:none;cursor:pointer;
+  width:46px;border:none;background:none;cursor:default;
   display:grid;place-items:center;color:var(--text-2);
-  transition:background .15s,color .15s;
+  transition:background .1s,color .1s;
 }
 .win-controls button:hover{background:rgba(255,255,255,.07);color:var(--text)}
+.win-controls button:active{background:rgba(255,255,255,.16);color:var(--text)}
 .win-controls button.close:hover{background:#e81123;color:#fff}
+.win-controls button.close:active{background:#c50f1f;color:#fff}
+.win-controls button:focus-visible{outline:1px solid var(--accent);outline-offset:-2px}
 
 @media (max-width: 860px){
   .win-controls{display:none}
