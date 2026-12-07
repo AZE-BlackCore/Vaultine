@@ -181,3 +181,20 @@ export interface HelloErrorInfo {
   code: string
   message: string
 }
+/** 一个浏览器根键的注册情况（Chrome / Edge / Chromium 各一条） */
+export interface BrowserBinding {
+  name: string
+  registered: boolean
+}
+
+/**
+ * Native Messaging host 的注册状态。
+ * `extension_id` 取自已写下的 manifest；为 null 表示还没有任何扩展被放行。
+ */
+export interface NativeHostStatus {
+  extension_id: string | null
+  manifest_path: string
+  bridge_path: string
+  bridge_found: boolean
+  browsers: BrowserBinding[]
+}

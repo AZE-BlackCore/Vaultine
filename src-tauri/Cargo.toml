@@ -47,6 +47,8 @@ windows = { version = "0.62", features = [
   "Foundation",
   "Security_Credentials_UI",
   "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Registry",
   "Win32_System_WinRT",
 ] }
 # windows 0.62 把 WinRT 异步接口挪到独立 crate：IAsyncOperation 从这里取。

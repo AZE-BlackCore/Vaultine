@@ -15,6 +15,8 @@ mod bridge;
 mod clipboard;
 mod dpapi;
 mod hello;
+// 公开出去是为了让 examples/ 下的探针能直接调 register/status 做真机验证
+pub mod native_host;
 mod sync;
 mod tray;
 
@@ -484,7 +486,10 @@ pub fn run() {
             hello::hello_status,
             hello::hello_enable,
             hello::hello_disable,
-            hello::hello_unlock
+            hello::hello_unlock,
+            native_host::native_host_status,
+            native_host::native_host_register,
+            native_host::native_host_unregister
         ])
         .run(tauri::generate_context!())
         .expect("Vaultine 启动失败");

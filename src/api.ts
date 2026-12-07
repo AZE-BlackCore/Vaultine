@@ -14,6 +14,7 @@ import type {
   HealthReport,
   HelloErrorInfo,
   HelloStatus,
+  NativeHostStatus,
   SyncConfigInput,
   SyncOutcome,
   SyncStatus,
@@ -319,6 +320,31 @@ const mockMeta = (): VaultMeta => ({
   entry_count: store().length,
 })
 
+/* Native host 的演示状态：浏览器里没法写注册表，这里只模拟交互，界面能走完整流程 */
+let mockHostId: string | null = null
+const mockHostBrowsers = () =>
+  ['Chrome', 'Edge', 'Chromium'].map((name) => ({ name, registered: mockHostId !== null }))
+
+function mockNativeHost(): NativeHostStatus {
+  return {
+    extension_id: mockHostId,
+    manifest_path: '%LOCALAPPDATA%\\Vaultine\\native-host\\io.vaultine.bridge.json',
+    bridge_path: '%LOCALAPPDATA%\\Vaultine\\vaultine-bridge.exe',
+    bridge_found: true,
+    browsers: mockHostBrowsers(),
+  }
+}
+
+function mockNativeHostRegister(id: string): NativeHostStatus {
+  mockHostId = id
+  return mockNativeHost()
+}
+
+function mockNativeHostUnregister(): NativeHostStatus {
+  mockHostId = null
+  return mockNativeHost()
+}
+
 /* ------------------------------------------------------------------ */
 /* 对外 API                                                            */
 /* ------------------------------------------------------------------ */
@@ -588,6 +614,27 @@ export const api = {
     } catch (e) {
       throw normalizeHelloError(e)
     }
+  },
+
+  /* ------------------------------------------------- Native Messaging host */
+
+  async nativeHostStatus(): Promise<NativeHostStatus> {
+    if (!isDesktop) return mockNativeHost()
+    return invoke<NativeHostStatus>('native_host_status')
+  },
+
+  /** 把用户填的扩展 ID 写进 manifest 与三个 HKCU 根键；只放行这一个 ID。 */
+  async nativeHostRegister(extensionId: string): Promise<NativeHostStatus> {
+    const id = extensionId.trim().toLowerCase()
+    // 前端先挡一次：ID 手抄容易错位，回到 Rust 再报错体验太绕
+    if (!/^[a-p]{32}$/.test(id)) throw new Error('扩展 ID 是 32 个 a–p 的字母')
+    if (!isDesktop) return mockNativeHostRegister(id)
+    return invoke<NativeHostStatus>('native_host_register', { extensionId: id })
+  },
+
+  async nativeHostUnregister(): Promise<NativeHostStatus> {
+    if (!isDesktop) return mockNativeHostUnregister()
+    return invoke<NativeHostStatus>('native_host_unregister')
   },
 
   /**

@@ -833,3 +833,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .sync-conflict{margin-bottom:16px;border-color:rgba(240,170,60,.35);background:rgba(240,170,60,.06)}
 .sync-conflict-title{font-size:13px;font-weight:650;color:var(--amber);margin-bottom:8px}
 .sync-conflict p{margin:0;font-size:12px;line-height:1.75;color:var(--text-2)}
+/* ---------- 浏览器插件（native host） ---------- */
+.host-state{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.host-pill{font-size:10.5px;line-height:1;padding:5px 8px;border-radius:999px;border:1px solid var(--line-soft);
+  color:var(--text-3);background:#0f141c;font-variant-numeric:tabular-nums}
+.host-pill.ok{color:var(--green);border-color:rgba(84,190,140,.35);background:rgba(84,190,140,.08)}
+.host-pill.bad{color:var(--amber);border-color:rgba(214,158,74,.4);background:rgba(214,158,74,.08)}
+.set-hint .mono{font-family:ui-monospace,Consolas,'Courier New',monospace;font-size:10.5px;color:var(--text-2)}

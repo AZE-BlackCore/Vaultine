@@ -36,10 +36,10 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 | `crates/vault_core`（.vault 格式、条目 CRUD、快照、历史版本、密码强度与安全体检、TOTP、CSV/JSON 编解码、网址匹配、密码生成） | ✅ 已实现，57 个单测 |
 | `crates/vault_bridge`（Native Messaging 协议 + `vaultine-bridge.exe`） | ✅ 已实现，6 个单测 |
 | `crates/vault_sync`（WebDAV 客户端、六种情形的同步决策、配置与进度、HIBP 泄露比对） | ✅ 已实现，24 个单测 + 26 项端到端实测 |
-| Tauri IPC 命令层（30 个命令，含 `clipboard::copy_secret`、5 个同步命令、4 个 Hello 命令与 `breach_check`） | ✅ 已实现 |
+| Tauri IPC 命令层（33 个命令，含 `clipboard::copy_secret`、5 个同步命令、4 个 Hello 命令、`breach_check` 与 3 个 native host 命令） | ✅ 已实现 |
 | React 前端（解锁 / 列表 / 详情 / 编辑 / 密码健康 / 同步 / 生成器 / 安全设置 / 导入导出 / 窗口行为 / 插件保存确认） | ✅ 已实现，桌面与移动布局 |
 | 浏览器扩展 `extension/`（MV3，Chromium，0.3.0） | ✅ 代码完成、独立打包为 `Vaultine-Extension-0.3.0.zip`；手动填充、生成密码已实测；按站点自动填充需人工在浏览器里验证，见第五节 |
-| 构建（debug + release）与 93 + 8 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
+| 构建（debug + release）与 93 + 12 个单测 | ✅ 全绿，见 [构建与验证记录](docs/03-构建与验证记录.md) |
 | 发版门禁 `scripts/preflight.ps1` | ✅ 一条命令跑完七项检查 |
 | S3 / 对象存储、定时自动同步、Firefox 扩展、KeePass `.kdbx` 导入 | ⏳ 二期，界面已占位 |
 
@@ -54,7 +54,7 @@ Vaultine 是一款**本地优先**的 Windows 桌面密码管理器：主数据�
 │   ├── styles.css           # 设计样式（含 860px 移动端断点）
 │   └── App.tsx              # 状态编排
 ├── src-tauri/               # Tauri 应用与 IPC 命令
-│   ├── src/lib.rs           # 19 个业务命令 + 5 个同步命令 + 注册 clipboard::copy_secret
+│   ├── src/lib.rs           # 19 个业务命令 + 5 个同步命令 + 3 个 native host 命令 + 注册 clipboard::copy_secret
 │   ├── src/sync.rs          # WebDAV 同步命令层：DPAPI 凭据、原子写、覆盖后重置内存库
 │   ├── src/bridge.rs        # 浏览器桥：命名管道服务、token 鉴权、origin 二次校验、保存确认队列
 │   ├── src/tray.rs         # 托盘常驻：关闭收进托盘、菜单（显示 / 锁定 / 退出）
@@ -216,24 +216,25 @@ npx tauri build --bundles nsis
 「用户点了一下 + 域名匹配 + 保险库已解锁」三个条件同时成立时才从主进程出来。
 
 **安装分两步**（开发期）。用打包好的 `release\Vaultine-Extension-<版本>.zip` 时，第 1 步改成
-「先解压到一个固定目录，再选那个目录」——浏览器是按目录加载的，解压后别删；包里的 `安装说明.txt`
-写了完整步骤，`native-host\` 下带着注册脚本。
+「先解压到一个固定目录，再选那个目录」——浏览器是按目录加载的，解压后别删。
 
 1. Chrome / Edge 打开 `chrome://extensions`（Edge 是 `edge://extensions`），开「开发者模式」，
-   点「加载已解压的扩展程序」，选 `extension\` 目录，记下卡片上显示的扩展 ID。
-2. 以管理员或普通用户身份跑（**不需要管理员**，写的是 HKCU）：
+   点「加载已解压的扩展程序」，选插件目录，记下卡片上显示的 32 位扩展 ID。
+2. 打开桌面端 → **安全设置 → 浏览器插件** → 把 ID 贴进去 → 「注册到浏览器」。
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\install-native-host.ps1 -ExtensionId <扩展ID>
-   ```
+   桌面端会写好 manifest，并在 Chrome / Edge / Chromium 三个 HKCU 根键各登记一次，
+   **不需要管理员权限**；界面会实时显示三个浏览器各自的注册状态与 bridge 是否在位。
+   换 ID 就再填一次覆盖（只放行一个 ID，不做追加）；不想要了直接「撤销注册」。
+   **浏览器需要重启**才会重新读注册表。
 
-   脚本会把 manifest 写到 `%LOCALAPPDATA%\Vaultine\native-host\`，并在 Chrome / Edge / Chromium
-   三个根键下各注册一次。**浏览器需要重启**才会重新读注册表。撤销用 `uninstall-native-host.ps1`。
+![安全设置里的浏览器插件区块：bridge 在位、三个浏览器均已注册](docs/screenshots/native-host-registered.png)
 
-`vaultine-bridge.exe` 与 `vaultine.exe` 同目录即可：安装包现在通过 `bundle.resources` 把 bridge 一起装进
+习惯命令行或要做自动化时，`scripts\install-native-host.ps1 -ExtensionId <ID>` 仍然可用，
+做的事和界面里那一下完全相同。
+
+`vaultine-bridge.exe` 与 `vaultine.exe` 同目录即可：安装包通过 `bundle.resources` 把 bridge 一起装进
 `%LOCALAPPDATA%\Vaultine\`，绿色版则两个 exe 并排放在解压目录里，都不需要再手动复制。
-注册脚本默认就找 `%LOCALAPPDATA%\Vaultine\vaultine-bridge.exe`，绿色版用户请加
-`-BridgePath <解压目录>\vaultine-bridge.exe`。
+注册时优先取「与主程序同目录」的 bridge，找不到才退回安装目录——两种分发形态都能命中。
 
 **能做什么**：
 
@@ -365,8 +366,10 @@ registrable domain 是 `evil.com`，匹配不到 `github.com` 的条目。`http`
    菜单项绑定的代码路径（`show_main` / `lock_from_tray`）已审读，但没有自动化实测覆盖。
 9. 窗口收进托盘后 WebView2 会节流后台定时器，「空闲 10 分钟自动锁定」可能被推迟。
 10. 插件包只提供「加载已解压的扩展程序」这一种装法：未上架商店、也没有签名证书，所以没有 `.crx`。
-    native host 的注册仍然要手动跑一次脚本（安装器只负责把 bridge 装到位，不写注册表），
-    因为扩展 ID 只有用户加载之后才知道。
+    native host 注册可以在设置页点完成，但仍需用户手动做一次——扩展 ID 只有浏览器加载之后才存在，
+    安装器无从预知，这一步没法自动化。
+11. 卸载不会清掉 native host 的注册表项与 manifest（安装器只认自己装的文件）。残留一条指向已删
+    manifest 的记录不会报错，浏览器只是调不起 host；需要时在设置页点「撤销注册」再卸载。
    空闲计时仍在渲染进程里，没挪到 Rust 侧；离开座位请手动锁定或用托盘的「锁定保险库」。
 10. 无边框窗口目前是直角，未做 Windows 11 圆角。
 11. 浏览器扩展**的自动填充没有在真实浏览器里跑过**：手动填充与桥已端到端实测；自动填充只能人工验证——Chrome 137 起移除了 `--load-extension` 命令行开关，
