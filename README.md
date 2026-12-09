@@ -1,6 +1,6 @@
 # Vaultine · 本地优先的密码管理器
 
-> 版本 **0.1.0**（开发中）· Windows 10 / 11 x64
+> 版本 **0.3.0**（开发中）· Windows 10 / 11 x64
 
 Vaultine 把密码存在你机器上的**一个加密文件**里：不注册账号、不联网注册、不上传云端。
 解开它只需要一个东西——你自己设的主密码。想多设备用时可以接 WebDAV，上传的也始终是加密后的文件本体。
@@ -15,10 +15,12 @@ Vaultine 把密码存在你机器上的**一个加密文件**里：不注册账�
 | `Vaultine-Desktop-<版本>-win-x64-portable.zip` | 绿色版。解压即用，两个 exe 必须放在同一目录 |
 | `Vaultine-Extension-<版本>.zip` | 浏览器插件（Chrome / Edge / Chromium），装法见第五节 |
 
+桌面端与插件的版本号是同一个：同一个发行版里的三个包属于同一套，不用去猜「哪个包配哪个版本」。
+
 每个发行版都附 `SHA256SUMS.txt`，下载后可以核对：
 
 ```powershell
-Get-FileHash .\Vaultine-Desktop-0.1.0-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
 ```
 
 系统要求：Windows 10 或 11（x64）。界面基于 WebView2，Win11 自带，Win10 通常随 Edge 一起装好了。

@@ -91,11 +91,16 @@ if ($pkgVer -eq $tauriVer -and $tauriVer -eq $cargoVer) {
 }
 $version = $pkgVer
 
-# 插件版本独立于桌面端：两端生命周期不同，不参与「三处一致」，但必须存在且是合法 SemVer，
-# 否则打包出来的 zip 文件名会和 manifest 对不上。
+# 扩展版本必须与桌面端一致：两端是一套产品一起发的，各自漂移会让用户看到
+# 「桌面端 0.1.0 + 插件 0.3.0」这种对不上的组合，也没法在 README 里用一句话说清版本。
 $extVer = (Get-Content -LiteralPath "$root\extension\manifest.json" -Raw | ConvertFrom-Json).version
-Write-Host "  扩展 manifest.json=$extVer（与桌面端版本相互独立）"
+Write-Host "  extension/manifest.json=$extVer（须与桌面端一致）"
 if ($extVer -match '^\d+\.\d+\.\d+$') { Ok "扩展版本号 $extVer" } else { Bad "扩展版本号不是 X.Y.Z：$extVer" }
+if ($extVer -eq $pkgVer) {
+    Ok '扩展与桌面端版本号一致'
+} else {
+    Bad "扩展 $extVer 与桌面端 $pkgVer 不一致：同步改 package.json / tauri.conf.json / Cargo.toml / extension/manifest.json"
+}
 
 # ---------------------------------------------------------------- 2. 前端
 Section '2/7 前端类型检查与构建'

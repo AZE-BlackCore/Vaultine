@@ -133,7 +133,10 @@ function Pack-Extension {
 
     $mf = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     $extVer = $mf.version
-    Note "manifest version：$extVer（与桌面端版本相互独立）"
+    # 桌面端版本在 Pack-Desktop 里是局部变量，这里重读一次，别指望函数外的 $ver
+    $desktopVer = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+    Note "manifest version：$extVer（须与桌面端 $desktopVer 一致）"
+    if ($extVer -ne $desktopVer) { Fail "扩展 $extVer 与桌面端 $desktopVer 不一致，先统一版本号再打包" }
 
     if ($mf.manifest_version -ne 3) { Fail "manifest_version 应为 3，实际 $($mf.manifest_version)" }
 
@@ -192,26 +195,27 @@ if ($Target -in @('Extension', 'All')) { $null = Pack-Extension }
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 
 # ------------------------------------------------------------------ 历史归档
-# 每个组件各留最近 5 个版本，更旧的进 history\。按组件分组而不是按总数：
-# 两个包发版节奏不同，按总数算会把刚发的插件包挤掉。
+# release 根只留**当前版本**的资产，旧版本一律进 history\。
+# 早期按「每个组件留 5 个」保留，结果 `SHA256SUMS.txt` 会把两个版本的哈希混在一份清单里，
+# 下载的人分不清哪个是本次发行；现在改成按版本号判定，根目录与清单只对应一个版本。
 Step '归档旧包'
-# 旧命名（Vaultine-0.1.0-win-x64-*）也是桌面端的包，归到同一组，避免它们赖在 release 根里混淆视听
-$groups = Get-ChildItem -LiteralPath $releaseDir -File |
-    Where-Object { $_.Name -match '^Vaultine-' } |
-    Group-Object {
-        if ($_.Name -match '^Vaultine-Desktop-') { 'Desktop' }
-        elseif ($_.Name -match '^Vaultine-Extension-') { 'Extension' }
-        elseif ($_.Name -match '^Vaultine-\d') { 'Desktop' }
-        else { 'Other' }
-    }
-foreach ($g in $groups) {
-    $sorted = $g.Group | Sort-Object LastWriteTime -Descending
-    $sorted | Select-Object -Skip 5 | ForEach-Object {
+$desktopVer = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
+$extManifest = Join-Path $root 'extension\manifest.json'
+$extVerNow = if (Test-Path -LiteralPath $extManifest) {
+    (Get-Content -LiteralPath $extManifest -Raw | ConvertFrom-Json).version
+} else { $desktopVer }
+Get-ChildItem -LiteralPath $releaseDir -File |
+    Where-Object { $_.Name -match '^Vaultine-.+\.(exe|zip)$' } |
+    Where-Object {
+        $isExt = $_.Name -match '^Vaultine-Extension-'
+        $cur = if ($isExt) { $extVerNow } else { $desktopVer }
+        # 文件名里必须带着当前版本号，否则就是旧包
+        $_.Name -notmatch [regex]::Escape("-$cur-") -and $_.Name -notmatch [regex]::Escape("-$cur.")
+    } | ForEach-Object {
         Move-Item -LiteralPath $_.FullName -Destination (Join-Path $historyDir $_.Name) -Force
         Note "归档：$($_.Name)"
     }
-    Note "$($g.Name)：release 根保留 $(($sorted | Select-Object -First 5).Count) 个"
-}
+Note "release 根：桌面端 $desktopVer / 插件 $extVerNow"
 
 # ------------------------------------------------------------------ 哈希
 Step 'SHA256SUMS.txt'
