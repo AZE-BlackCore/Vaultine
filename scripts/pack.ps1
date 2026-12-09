@@ -136,6 +136,9 @@ function Pack-Desktop {
     Copy-Item -LiteralPath $exeForPortable -Destination (Join-Path $desktopStage 'Vaultine.exe')
     Copy-Item -LiteralPath $bridge -Destination (Join-Path $desktopStage 'vaultine-bridge.exe')
     Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $desktopStage
+    # README 的文档索引里指向 CHANGELOG，包里缺它就成了死链
+    $changelog = Join-Path $root 'CHANGELOG.md'
+    if (Test-Path -LiteralPath $changelog) { Copy-Item -LiteralPath $changelog -Destination $desktopStage }
     Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination $desktopStage -Recurse
 
     $readme = @"
