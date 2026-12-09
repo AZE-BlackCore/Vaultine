@@ -1,5 +1,6 @@
 node_modules/
 dist/
+# 前端产物已改出 build/frontend，这行只是给旧版本残留的 dist 兜底
 .vite/
 
 # 构建目录（按 BUILD_DIR_RULES，产物不入库）

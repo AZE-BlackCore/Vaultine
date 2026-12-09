@@ -465,6 +465,25 @@ pub fn read_header(path: &Path) -> Result<Header> {
     Ok(header)
 }
 
+/// 从内存字节读头部：同步流程里远端那一份还没落盘，要先判断它的 revision / 时间才能起名。
+pub fn read_header_bytes(raw: &[u8]) -> Result<Header> {
+    if raw.len() < HEADER_PREFIX {
+        return Err(VaultError::BadFormat("文件过短".into()));
+    }
+    if raw[0..4] != MAGIC {
+        return Err(VaultError::BadFormat("magic 不匹配，不是 Vaultine 保险库".into()));
+    }
+    if raw[4] != FORMAT_VERSION {
+        return Err(VaultError::BadFormat(format!("不支持的格式版本 {}", raw[4])));
+    }
+    let len = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]) as usize;
+    if len == 0 || len > 64 * 1024 || raw.len() < HEADER_PREFIX + len {
+        return Err(VaultError::BadFormat("头部长度异常".into()));
+    }
+    let header: Header = serde_json::from_slice(&raw[HEADER_PREFIX..HEADER_PREFIX + len])?;
+    Ok(header)
+}
+
 fn parse_file(raw: &[u8]) -> Result<(Header, Vec<u8>, Vec<u8>)> {
     if raw.len() < HEADER_PREFIX + 12 + 16 {
         return Err(VaultError::BadFormat("文件过短".into()));

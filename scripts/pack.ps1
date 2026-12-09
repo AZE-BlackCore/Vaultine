@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-    把桌面端和浏览器插件分别打包进 release\，两者版本号各自独立。
+    把桌面端和浏览器插件分别打包进 release\。两个包分开发，但版本号必须一致。
 
 .DESCRIPTION
     桌面端（版本取自 package.json）
@@ -16,7 +16,7 @@
     版本号也会互相绑架。分开打包后，各自按各自的节奏升版。
 
     两个包都只从 build\ 的产物打出（BUILD_DIR_RULES），写完包统一重算 release\SHA256SUMS.txt，
-    并把超过 5 个的旧版本移进 release\history\。
+    并把**非当前版本**的旧包移进 release\history\（根目录只留本次发行的一份）。
 
 .PARAMETER Target
     Desktop / Extension / All（默认 All）。
@@ -76,7 +76,52 @@ function Pack-Desktop {
             Fail "缺少构建产物：$f" '先在 build\target 下编译：cargo build --release -p vaultine -p vault_bridge'
         }
     }
+
+    # NSIS 安装包由 tauri build --bundles nsis 产出，这里只搬运改名，不重复打包
+    $nsis = Get-ChildItem -LiteralPath (Join-Path $buildDir 'target\release\bundle\nsis') -Filter '*-setup.exe' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $nsis) {
+        Warn '没找到 NSIS 安装包' '需要时执行：$env:CARGO_TARGET_DIR="$PWD\build\target"; npx tauri build --bundles nsis'
+    }
+
+    # 绿色版里的 exe 优先从安装包里解出来：
+    # tauri 会把 exe 里的 __TAURI_BUNDLE_TYPE_VAR_xxx__ 就地打成 NSS 再打包，随后又把
+    # build\target 里那份还原成占位符。直接从 build\target 拷，绿色版就与安装包装出来的
+    # 差 3 个字节（UNK vs NSS），核对哈希时天天误报。从安装包里取，两份资产才是同一份二进制。
+    $patched = $null
+    if ($nsis) {
+        $sevenZip = @(
+            (Join-Path $root '..\..\..\16-Tools\7zip\7z.exe'),
+            'C:\Program Files\7-Zip\7z.exe',
+            'C:\Program Files (x86)\7-Zip\7z.exe'
+        ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($sevenZip) {
+            $out = Join-Path $stage 'nsis-exe'
+            New-Item -ItemType Directory -Force -Path $out | Out-Null
+            # 不要按精确文件名抽：7z 的过滤器区分大小写，而安装包里的条目名是小写的
+            # `vaultine.exe`，早先写成 'Vaultine.exe' 时静默抽了个空，绿色版又回退到 build\target
+            # 那份占位符版本——问题被「差 3 字节」掩盖了整整一轮。这里先列目录再逐个匹配。
+            & $sevenZip x $nsis.FullName "-o$out" '*.exe' -y *> $null
+            $cand = Get-ChildItem -LiteralPath $out -Filter 'vaultine.exe' -File -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+            if ($cand) {
+                # 认标记不认文件名：抽出来的这份必须已经是 tauri 打过 NSS 补丁的版本，
+                # 否则说明安装包本身就不是当前一次 bundle 出来的，宁可报警也不要悄悄发出去。
+                $patchedText = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($cand.FullName))
+                if ($patchedText.Contains('__TAURI_BUNDLE_TYPE_VAR_NSS__')) {
+                    $patched = $cand.FullName
+                }
+                else {
+                    Warn '安装包内嵌的 exe 没有 NSS 标记' '安装包可能是上一轮 bundle 的旧产物，建议重跑 tauri build 后再打包'
+                }
+            }
+        }
+        if (-not $patched) { Warn '没能从安装包里解出 exe，绿色版暂用 build\target 的版本' '两者的 bundle 类型标记不同，哈希会差 3 字节' }
+    }
+    $exeForPortable = if ($patched) { $patched } else { $exe }
+
     Note ("vaultine.exe        {0:N0} 字节  {1}" -f (Get-Item -LiteralPath $exe).Length, (Get-Item -LiteralPath $exe).LastWriteTime)
+    if ($patched) { Note "绿色版 exe 取自安装包内嵌版本（与 setup 同字节）" }
 
     # bridge 与桌面端必须同时出现：插件端只负责发请求，真正握密码的是桌面端，
     # 少一个 bridge，扩展装上去也只能显示「桌面端未启动」。
@@ -88,7 +133,7 @@ function Pack-Desktop {
 
     $desktopStage = Join-Path $stage 'desktop'
     New-Item -ItemType Directory -Force -Path $desktopStage | Out-Null
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $desktopStage 'Vaultine.exe')
+    Copy-Item -LiteralPath $exeForPortable -Destination (Join-Path $desktopStage 'Vaultine.exe')
     Copy-Item -LiteralPath $bridge -Destination (Join-Path $desktopStage 'vaultine-bridge.exe')
     Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $desktopStage
     Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination $desktopStage -Recurse

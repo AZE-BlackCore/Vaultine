@@ -8,7 +8,7 @@
 //! 回滚后如果主密码换过（salt 不同），旧的密钥解不开新文件，必须重新输入主密码。
 
 use crate::model::EntryPreview;
-use crate::vault::{read_header, Result, Vault, VaultError};
+use crate::vault::{read_header, read_header_bytes, Result, Vault, VaultError};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -46,6 +46,59 @@ pub fn backup_before_write(vault_path: &Path) -> Result<()> {
     }
     prune(&dir)?;
     Ok(())
+}
+
+/// 上传覆盖远端之前调用：把**远端当前那一份**存进 `history/`，命名带 `-remote` 后缀。
+///
+/// 为什么必须有：`PUT` 是整文件覆盖，本地一推，远端上一版就没了。以前遇到「同步把另一台
+/// 机器的库覆盖掉」这种事故，只能靠对方机器本地的那份副本，没有就真丢了。现在覆盖前先留底，
+/// 界面里的历史版本列表能直接看到、能回滚。
+///
+/// 名字里同样带 revision 与时间，和本地快照一起排序；`-remote` 后缀用来区分来源。
+pub fn store_remote_snapshot(vault_path: &Path, bytes: &[u8]) -> Result<String> {
+    let header = read_header_bytes(bytes)?;
+    let dir = history_dir(vault_path);
+    fs::create_dir_all(&dir)?;
+    let name = format!("rev-{:05}-{}-remote.vault", header.revision, header.updated_at);
+    let dest = dir.join(&name);
+    if !dest.exists() {
+        // tmp + rename：中途失败不会留下半截备份被列表当成可回滚版本
+        let tmp = dir.join(format!("{name}.tmp"));
+        fs::write(&tmp, bytes)?;
+        fs::rename(&tmp, &dest)?;
+    }
+    prune(&dir)?;
+    Ok(name)
+}
+
+/// 改主密码之后调用：把 `history/` 里还用旧盐加密的备份改成新主密码。
+///
+/// 不这么做的话，改密那一刻起所有旧备份都变成「打不开」——salt 变了，新密钥解不开旧文件，
+/// 而旧密码用户往往当场就忘了。改密本来就要重写主库，顺手把这 5 份一起搬过去，
+/// 代价是每次改密多几次 Argon2id（每份约 0.3–0.5 秒），换来的是改密后历史版本仍然可用。
+///
+/// 返回成功迁移的份数；单份失败只跳过（不阻断改密主流程），由调用方决定怎么提示。
+pub fn rekey_all(vault_path: &Path, old_password: &str, new_password: &str) -> Result<usize> {
+    let dir = history_dir(vault_path);
+    if !dir.exists() {
+        return Ok(0);
+    }
+    let mut done = 0usize;
+    for entry in fs::read_dir(&dir)?.filter_map(|e| e.ok()) {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) != Some("vault") {
+            continue;
+        }
+        // 逐份处理：解开 → 用新主密码重写。任何一份失败都不影响其它份。
+        let Ok(mut v) = Vault::open(&path) else { continue };
+        if v.unlock(old_password).is_err() {
+            continue;
+        }
+        if v.change_password(old_password, new_password).is_ok() {
+            done += 1;
+        }
+    }
+    Ok(done)
 }
 
 /// 超出上限的老备份直接删掉，避免 history 目录无限增长。
@@ -194,6 +247,68 @@ mod tests {
         Vault::create(&path, "pw-123456").unwrap();
         assert!(matches!(restore(&path, "../v.vault"), Err(VaultError::BadFormat(_))));
         assert!(matches!(preview(&path, "../v.vault", &[0u8; 32]), Err(VaultError::BadFormat(_))));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remote_snapshot_lands_in_history_and_is_listed() {
+        let dir = tmp_dir("remote");
+        let path = dir.join("v.vault");
+        let mut v = Vault::create(&path, "pw-123456").unwrap();
+        v.upsert(Entry::new("本地这条", "u", "p")).unwrap();
+        drop(v);
+
+        // 造一份「远端」字节：另起一个库，代表另一台机器上传的版本
+        let remote_path = dir.join("remote-copy.vault");
+        let mut r = Vault::create(&remote_path, "pw-123456").unwrap();
+        r.upsert(Entry::new("远端那条", "u2", "p")).unwrap();
+        drop(r);
+        let bytes = fs::read(&remote_path).unwrap();
+
+        let name = store_remote_snapshot(&path, &bytes).unwrap();
+        assert!(name.ends_with("-remote.vault"), "命名应能区分来源：{name}");
+        let backups = list(&path).unwrap();
+        assert!(backups.iter().any(|b| b.name == name), "留底应出现在历史列表里");
+        // 留底的内容就是远端那一份，按名字能回滚
+        let restored = dir.join("restored.vault");
+        fs::copy(history_dir(&path).join(&name), &restored).unwrap();
+        let mut m = Vault::open(&restored).unwrap();
+        m.unlock("pw-123456").unwrap();
+        assert_eq!(m.entries().unwrap()[0].title, "远端那条");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rekey_all_keeps_old_backups_openable_after_password_change() {
+        let dir = tmp_dir("rekey");
+        let path = dir.join("v.vault");
+        let mut v = Vault::create(&path, "pw-123456").unwrap();
+        v.upsert(Entry::new("第一版", "u", "p")).unwrap();
+        v.upsert(Entry::new("第二版", "u", "p")).unwrap();
+        v.upsert(Entry::new("第三版", "u", "p")).unwrap();
+        drop(v);
+        let before = list(&path).unwrap();
+        assert!(before.len() >= 2, "前置条件：至少有 2 份备份，实际 {}", before.len());
+
+        let n = rekey_all(&path, "pw-123456", "pw-654321").unwrap();
+        assert_eq!(n, before.len(), "每份备份都应重加密成功");
+
+        // 用新主密码逐份打开：以前这里会全部 WrongPassword
+        let mut opened = 0;
+        let mut non_empty = 0;
+        for b in &before {
+            let restored = dir.join(format!("restored-{}.vault", b.name));
+            fs::copy(history_dir(&path).join(&b.name), &restored).unwrap();
+            let mut m = Vault::open(&restored).unwrap();
+            m.unlock("pw-654321").unwrap();
+            opened += 1;
+            if !m.entries().unwrap().is_empty() {
+                non_empty += 1;
+            }
+        }
+        assert_eq!(opened, before.len());
+        // 最早那份是「刚建库、还没有条目」的空库，所以只要求至少有一份能读出内容
+        assert!(non_empty >= 1, "重加密后应仍能解出条目");
         let _ = fs::remove_dir_all(&dir);
     }
 

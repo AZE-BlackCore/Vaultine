@@ -185,6 +185,18 @@ fn run_sync(vault_path: PathBuf, data_dir: PathBuf, direction: Direction) -> Res
             })
         }
         Action::Upload { first_time } => {
+            // 覆盖远端之前先把远端那一份存进 history/：PUT 是整文件覆盖，
+            // 不做这一步，被覆盖的那一版（可能正是另一台机器上没同步过的最新改动）就永久消失了。
+            // 留底失败就中止：宁可这次不推，也不能无备份地盖掉远端。
+            if !first_time {
+                let current = p.dav.get(&p.cfg.remote_path).map_err(|e| {
+                    format!("上传前读取远端失败，为免覆盖远端上一版，已中止：{e}")
+                })?;
+                match vault_core::backup::store_remote_snapshot(&p.vault_path, &current) {
+                    Ok(name) => eprintln!("远端版本已留底：history/{name}"),
+                    Err(e) => return Err(format!("远端版本留底失败，已中止上传：{e}")),
+                }
+            }
             let bytes = std::fs::read(&p.vault_path).map_err(|e| e.to_string())?;
             let stamp = p.dav.put(&p.cfg.remote_path, &bytes).map_err(|e| e.to_string())?;
             let local_stamp = read_local_stamp(&p.vault_path)?

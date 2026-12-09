@@ -22,7 +22,7 @@ pub use model::{
     EntryPreview, HealthEntry, HealthIssue, HealthReport, Payload, Snapshot,
 };
 pub use secret::LockedKey;
-pub use vault::{read_header, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};
+pub use vault::{read_header, read_header_bytes, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};
 
 /// 数据库文件名约定。
 pub const DEFAULT_VAULT_FILE: &str = "personal.vault";

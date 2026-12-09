@@ -294,7 +294,24 @@ fn change_password(state: State<'_, AppState>, old_password: String, new_passwor
     }
     let mut guard = state.vault.lock().map_err(err)?;
     let vault = guard.as_mut().ok_or("保险库未解锁")?;
-    vault.change_password(&old_password, &new_password).map_err(err)
+    vault.change_password(&old_password, &new_password).map_err(err)?;
+    // 主库已经换盐，history/ 里那些还挂在旧盐上的备份就地重加密一遍，
+    // 否则改完密码它们全部变成「打不开」。单份失败只跳过，不回滚已经成功的改密。
+    let path = state.vault_path.clone();
+    drop(guard);
+    match vault_core::backup::rekey_all(&path, &old_password, &new_password) {
+        Ok(n) => {
+            if n > 0 {
+                eprintln!("改密后重加密历史备份：{n} 份");
+            }
+            Ok(())
+        }
+        Err(e) => {
+            // 改密本身已经成功、已落盘，这里只报「备份没跟上」，不谎报改密失败
+            eprintln!("改密成功，但历史备份重加密出错：{e}");
+            Ok(())
+        }
+    }
 }
 
 /// 历史版本列表（读明文头，不需要解锁）。
@@ -459,20 +476,28 @@ fn confirm_bridge_save(
     bridge.confirm(&rid, accept)
 }
 
-/// 空闲看门狗：每 20 秒看一眼，解锁中且超过 [`IDLE_LOCK`] 就自己把密钥擦掉并发事件。
+/// 空闲看门狗：睡到「空闲刚好满 [`IDLE_LOCK]」那一刻，解锁中就自己把密钥擦掉并发事件。
 ///
 /// 放在 Rust 侧的理由见 `AppState::last_activity`：窗口收进托盘后渲染进程的定时器
 /// 会被 WebView2 节流，只有这里的时钟还是准的。
+///
+/// 以前是「每 20 秒醒一次再看」，所以实际锁定会比 10 分钟晚十几秒，而且空闲时也在白耗唤醒。
+/// 现在按截止时间睡：醒来若还是空闲不足（说明中途有人操作、deadline 被推后了）就重算再睡，
+/// 一次操作只会让它重算，不会产生额外唤醒。
 fn spawn_idle_watchdog(app: tauri::AppHandle) {
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(20));
         let state = app.state::<AppState>();
         let idle = match state.last_activity.lock() {
             Ok(t) => t.elapsed(),
             // 锁中毒（别的线程 panic 过）时继续跑：宁可晚锁，也不能让线程直接退出
-            Err(_) => continue,
+            Err(_) => {
+                std::thread::sleep(Duration::from_secs(1));
+                continue;
+            }
         };
         if idle < IDLE_LOCK {
+            // 睡到 deadline；期间的活动只会让下次醒来重算一次
+            std::thread::sleep(IDLE_LOCK - idle);
             continue;
         }
         let mut locked = false;
@@ -487,6 +512,8 @@ fn spawn_idle_watchdog(app: tauri::AppHandle) {
         if locked {
             let _ = app.emit("vault-locked", "idle");
         }
+        // 已经超时但库本来就是锁着的：别空转（解锁会重置 last_activity，回来会重算）
+        std::thread::sleep(Duration::from_secs(5));
     });
 }
 

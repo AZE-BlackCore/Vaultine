@@ -8,7 +8,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 const now = new Date()
 const buildStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 
-// Tauri 开发时前端固定 5173 端口，构建产物统一出 dist/
+// Tauri 开发时前端固定 5173 端口。
+// 构建产物出 build/frontend：按 BUILD_DIR_RULES，所有构建产物都要落进 build-* / build 目录，
+// 不能往仓库根上扔一个 dist（tauri.conf.json 的 frontendDist 指向同一个位置）。
 export default defineConfig({
   plugins: [react()],
   define: {
@@ -25,7 +27,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: 'build/frontend',
     emptyOutDir: true,
     target: 'chrome105',
     sourcemap: false,
