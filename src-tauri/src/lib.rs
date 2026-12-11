@@ -11,6 +11,7 @@ use tauri::{Emitter, Manager, State};
 use vault_core::{BackupInfo, Entry, EntryPreview, HealthReport, Vault, VaultMeta};
 
 mod single_instance;
+mod boot_trace;
 mod bridge;
 mod clipboard;
 mod dpapi;
@@ -97,6 +98,12 @@ fn ensure_open(state: &AppState) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// 前端启动打点。只在 `VAULTINE_BOOT_TRACE` 打开时真的写日志，见 boot_trace.rs。
+#[tauri::command]
+fn boot_mark(stage: String) {
+    boot_trace::mark(&stage);
 }
 
 #[tauri::command]
@@ -537,14 +544,101 @@ fn apply_rounded_corners(window: &tauri::WebviewWindow) {
     }
 }
 
+/// 首帧之后才需要的一次性初始化：亮出窗口、托盘图标、浏览器桥。
+///
+/// 为什么不在 `setup` 里做：实测托盘创建 ~160ms、浏览器桥 ~620ms（`icacls` 子进程），
+/// 而 `setup` 是同步跑的，这两笔全压在首帧之前。
+///
+/// 窗口为什么 `visible: false`：实测窗口 HWND 400~500ms 就建好了并显示，但 WebView2
+/// 要 2.5~3s 才画出第一帧——中间两秒多就是用户看到的「黑屏」。现在改成等前端报告
+/// 「已绘制」再 show，窗口第一次出现就是完整界面。
+/// 两个兜底：前端异常时 4s 强制显示窗口；托盘则由 2.5s 定时器补建。
+static LATE_INIT_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static REVEAL_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn reveal_window(app: &tauri::AppHandle) {
+    if REVEAL_DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+        boot_trace::mark("窗口已显示");
+    }
+}
+
+fn late_init(app: &tauri::AppHandle) {
+    if LATE_INIT_DONE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let handle = app.clone();
+    // 托盘图标挂在主线程的消息循环上；桥内部自己再起线程，放这里只为串行化。
+    let dispatcher = app.clone();
+    let _ = dispatcher.run_on_main_thread(move || {
+        if let Err(e) = tray::build(&handle) {
+            eprintln!("托盘创建失败：{e}");
+        }
+        bridge::start(handle.clone());
+        boot_trace::mark("托盘与浏览器桥就绪（首帧后）");
+    });
+}
+
+fn schedule_late_init(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(2500));
+        late_init(&app);
+    });
+}
+
+/// 前端的首帧兜底：正常情况下前端会主动调 `boot_ready`，这个定时器只防「页面挂了
+/// 也不该让用户以为程序没启动」——4 秒后无论绘制到哪一步，至少把窗口亮出来。
+fn schedule_force_reveal(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(4000));
+        if !REVEAL_DONE.load(std::sync::atomic::Ordering::SeqCst) {
+            boot_trace::mark("等待首帧超时，强制显示窗口");
+            reveal_window(&app);
+        }
+    });
+}
+
+/// 启动画面（index.html 里的 #boot）已经画出来就调用：把窗口亮出来。
+///
+/// 与 `boot_ready` 分开的原因：亮窗口要尽早（否则用户点完图标几秒没反应），
+/// 而托盘/浏览器桥会占主线程 ~780ms，放到 React 首帧之后再做，免得卡住启动动画。
+#[tauri::command]
+fn boot_reveal(app: tauri::AppHandle) {
+    reveal_window(&app);
+}
+
+/// 前端首帧绘制完成后调用：触发 late_init。重复调用无副作用。
+#[tauri::command]
+fn boot_ready(app: tauri::AppHandle) {
+    reveal_window(&app);
+    late_init(&app);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    boot_trace::start();
+    boot_trace::mark("run() 进入");
     // 必须最先做：第二个实例直接退出，避免两份内存状态互相覆盖
     single_instance::ensure_single_instance();
+    boot_trace::mark("单实例检查完成");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            // setup 回调是在 tauri 按配置建完窗口之后才跑的（见 tauri::app::setup），
+            // 所以这一行的时间点≈窗口与 WebView 已创建完毕。
+            boot_trace::mark("setup 开始（窗口已创建）");
+            if let Some(w) = app.get_webview_window("main") {
+                boot_trace::mark(&format!(
+                    "主窗口可见={:?} 尺寸={:?}",
+                    w.is_visible().unwrap_or(false),
+                    w.inner_size().map(|s| (s.width, s.height)).unwrap_or((0, 0))
+                ));
+            }
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             // 调试/测试可以指到别的文件，避免拿真实保险库做实验（界面上不暴露这个开关）
@@ -590,14 +684,19 @@ pub fn run() {
                 });
             }
 
-            tray::build(app.handle())?;
-            // 浏览器桥：起不来只影响插件，不影响桌面端本体，所以错误在内部吞掉并打日志
-            bridge::start(app.handle().clone());
+            // 托盘与浏览器桥都挪到首帧之后（见 late_init）：启动阶段这两件事要 700ms 以上，
+            // 而它们对「看得见的第一屏」没有任何贡献。
+            schedule_late_init(app.handle().clone());
+            schedule_force_reveal(app.handle().clone());
             // 自动同步：默认关闭（auto_minutes = 0），开了才按间隔搬密文
             sync::start_auto_sync(app.handle().clone());
+            boot_trace::mark("自动同步启动 · setup 结束");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            boot_mark,
+            boot_reveal,
+            boot_ready,
             app_status,
             create_vault,
             unlock_vault,

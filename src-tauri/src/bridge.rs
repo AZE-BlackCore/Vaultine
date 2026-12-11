@@ -105,15 +105,18 @@ struct SavePrompt {
 }
 
 /// 启动监听。失败只打日志：浏览器集成是可选能力，不能因为它起不来就让整个应用崩掉。
+///
+/// 注意：`write_token` 里的 `restrict_token_acl` 会同步起一个 `icacls` 子进程，
+/// 实测 ~600ms。之前它在 `setup` 里同步跑，直接把这 600ms 加在首帧之前；
+/// 现在整段挪进工作线程，token 与监听都就绪后扩展才连得上，语义不变。
 pub fn start(app: AppHandle) {
     app.manage(BridgeState::new());
 
-    if let Err(e) = write_token() {
-        eprintln!("浏览器桥未启动：写 token 失败：{e}");
-        return;
-    }
-
     std::thread::spawn(move || {
+        if let Err(e) = write_token() {
+            eprintln!("浏览器桥未启动：写 token 失败：{e}");
+            return;
+        }
         let name = match SOCKET_NAME.to_ns_name::<GenericNamespaced>() {
             Ok(n) => n,
             Err(e) => {

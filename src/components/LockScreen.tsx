@@ -6,6 +6,8 @@ interface Props {
   exists: boolean
   vaultPath: string
   busy: boolean
+  /** 启动后状态还没读回来：此时既不能说「解锁」也不能说「正在派生密钥」 */
+  ready: boolean
   error: string | null
   /** 已为本库开启 Hello 且这台机器能用：才把按钮露出来 */
   helloReady: boolean
@@ -18,6 +20,7 @@ export default function LockScreen({
   exists,
   vaultPath,
   busy,
+  ready,
   error,
   helloReady,
   onUnlock,
@@ -82,11 +85,11 @@ export default function LockScreen({
           </div>
         </div>
 
-        <button className="lock-btn" onClick={submit} disabled={busy}>
-          {busy ? '正在派生密钥…' : exists ? '解锁' : '创建保险库'}
+        <button className="lock-btn" onClick={submit} disabled={busy || !ready}>
+          {!ready ? '正在读取保险库…' : busy ? '正在派生密钥…' : exists ? '解锁' : '创建保险库'}
         </button>
         {helloReady && (
-          <button className="bio-btn" onClick={onHelloUnlock} disabled={busy}>
+          <button className="bio-btn" onClick={onHelloUnlock} disabled={busy || !ready}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
               <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
               <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v2" />

@@ -5,8 +5,90 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Vaultine · 本地优先密码管理器</title>
+    <style>
+      /* 首帧底噪：这段样式内联在 HTML 里，解析到就生效，不必等 styles.css 与 React。
+         没有它的时候，WebView2 会先按默认白底铺一帧，再把深色主题盖上去，看起来就是白闪。
+         颜色与 App 的 --bg 及背景渐变保持一致，衔接时看不出切换。 */
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #0b0e13;
+        color-scheme: dark;
+        overflow: hidden;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background:
+          radial-gradient(900px 600px at 12% 0%, rgba(108, 140, 255, 0.10), transparent 60%),
+          radial-gradient(700px 500px at 95% 100%, rgba(154, 124, 255, 0.09), transparent 55%),
+          #0b0e13;
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        opacity: 1;
+        transition: opacity 180ms ease;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      #boot.gone { opacity: 0; pointer-events: none; }
+      #boot .mark {
+        width: 56px;
+        height: 56px;
+        border-radius: 17px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(160deg, #7c8cff, #9a7cff);
+        box-shadow: 0 12px 32px rgba(108, 140, 255, 0.28);
+      }
+      #boot .name {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        color: #e6ebf7;
+      }
+      #boot .bar {
+        width: 128px;
+        height: 2px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+      #boot .bar i {
+        display: block;
+        width: 38%;
+        height: 100%;
+        border-radius: 2px;
+        background: linear-gradient(90deg, transparent, #6c8cff, transparent);
+        animation: bootSweep 1.15s ease-in-out infinite;
+      }
+      @keyframes bootSweep {
+        0%   { transform: translateX(-110%); }
+        100% { transform: translateX(360%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot .bar i { animation: none; width: 100%; opacity: 0.45; }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot">
+      <div class="mark">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8"
+             stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4z" />
+          <circle cx="12" cy="11" r="2.2" />
+          <path d="M12 13.2V16" />
+        </svg>
+      </div>
+      <div class="name">VAULTINE</div>
+      <div class="bar"><i></i></div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

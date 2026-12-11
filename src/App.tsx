@@ -536,6 +536,9 @@ export default function App() {
         <WindowControls />
       </div>
 
+      {/* 锁屏时整棵主界面不渲染：锁屏是不透明覆盖层，看不见；但启动时省掉侧栏、列表、
+          详情面板的一次挂载与布局，首帧能明显提前。解锁后才建这棵树。 */}
+      {!locked && (
       <div className="shell">
         <Sidebar
           view={view}
@@ -603,6 +606,7 @@ export default function App() {
           {view === 'sync' && <SyncView onToast={toast} />}
         </main>
       </div>
+      )}
 
       {genOpen && (
         <GenModal
@@ -649,7 +653,8 @@ export default function App() {
         <LockScreen
           exists={!!status?.exists}
           vaultPath={status?.path ?? 'personal.vault'}
-          busy={busy || !status}
+          busy={busy}
+          ready={!!status}
           error={authError}
           helloReady={!!status?.exists && !!hello?.configured && !!hello?.available}
           onUnlock={handleUnlock}
