@@ -2,7 +2,7 @@
 //
 // 它验证的是「决策 + 网络 + 落地」三者接起来之后的行为，不是单测能覆盖的部分：
 // 上传后远端字节是否和本地一致、下载后本地是否真的被替换且旧库进了 history、
-// 远端给了个不是保险库的文件时会不会把本地写坏。
+// 两边都改过时自动合并的结果是否正确、远端给了个不是保险库的文件时会不会把本地写坏。
 //
 // 用法：node scripts/sync-e2e.mjs
 // 前提：debug 版 vaultine.exe 已构建在 build-debug\target\debug\
@@ -232,33 +232,103 @@ try {
   st = await invOk('sync_status')
   check('下载后内存库被清空（需要重新解锁）', st.local_revision !== null)
 
-  console.log('\n[6] 两边都改 → 冲突，不覆盖任何一边')
+  console.log('\n[6] 两边都改 → 自动三方合并（不同条目都保留）')
   await invOk('unlock_vault', { password: MASTER })
   await invOk('save_entry', {
     entry: { id: '', title: '本地也有改动', username: 'y', password: 'LocalOnly!2', url: 'https://local.example', tags: [], note: '', favorite: false, created_at: 0, updated_at: 0, revision: 0 },
   })
   const l4 = readFileSync(vaultPath)
-  await davPut(l2) // 远端换回旧版本（合法，且与本地不同）
+  // 造「另一台设备」的远端版本：在 l4 基础上再加一条，然后 PUT 上去，把本地退回 l4。
+  // 这样两边都相对上次同步基线（l3）变过，且各有一条对方没有的条目。
+  await invOk('unlock_vault', { password: MASTER })
+  await invOk('save_entry', {
+    entry: { id: '', title: '远端也有改动', username: 'z', password: 'RemoteOnly!3', url: 'https://remote.example', tags: [], note: '', favorite: false, created_at: 0, updated_at: 0, revision: 0 },
+  })
+  const l5 = readFileSync(vaultPath)
+  await davPut(l5)
+  writeFileSync(vaultPath, l4)
   out = await invOk('sync_now', {})
-  check('action=conflict', out.action === 'conflict', out.action)
-  check('本地未被改动', sha(readFileSync(vaultPath)) === sha(l4))
-  remote = await davState()
-  check('远端未被改动', remote.files['/dav/personal.vault'].len === l2.length)
+  check('action=merged', out.action === 'merged', `${out.action} / ${out.reason}`)
+  check('合并原因含条目统计', /新增|更新|没有差异/.test(out.reason || ''), out.reason)
+  check('本地已合并，远端未被覆盖成旧版', sha(readFileSync(vaultPath)) === sha(await davGet()))
+  await invOk('unlock_vault', { password: MASTER })
+  const merged = await invOk('list_entries')
+  check('本地新增条目还在', merged.some((e) => e.title === '本地也有改动'), merged.map((e) => e.title).join(','))
+  check('远端新增条目也进来了', merged.some((e) => e.title === '远端也有改动'), merged.map((e) => e.title).join(','))
 
-  console.log('\n[7] 冲突后手动选「以本地为准」')
-  out = await invOk('sync_now', { direction: 'upload' })
-  check('action=uploaded', out.action === 'uploaded', out.action)
-  remote = await davState()
-  check('远端已是本地版本', remote.files['/dav/personal.vault'].len === l4.length)
+  console.log('\n[7] 同一条两边改成不同内容 → 保留本机 + 「冲突副本」')
+  const gh = await invOk('get_entry', { id: merged.find((e) => e.title === 'GitHub')?.id })
+  await invOk('save_entry', { entry: { ...gh, password: 'LocalNew!4', revision: 0 } })
+  const l6 = readFileSync(vaultPath)
+  await invOk('unlock_vault', { password: MASTER })
+  const gh2 = await invOk('get_entry', { id: gh.id })
+  await invOk('save_entry', { entry: { ...gh2, password: 'RemoteNew!4', revision: 0 } })
+  const l7 = readFileSync(vaultPath)
+  await davPut(l7)
+  writeFileSync(vaultPath, l6)
+  out = await invOk('sync_now', {})
+  check('action=merged', out.action === 'merged', `${out.action} / ${out.reason}`)
+  check('原因里写明冲突副本', /冲突副本/.test(out.reason || ''), out.reason)
+  check('合并后远端与本地逐字节一致', sha(readFileSync(vaultPath)) === sha(await davGet()))
+  await invOk('unlock_vault', { password: MASTER })
+  const afterConflict = await invOk('list_entries')
+  check('本机这一份保留', afterConflict.some((e) => e.id === gh.id))
+  check('远端那份变成冲突副本', afterConflict.some((e) => e.title.includes('冲突副本')), afterConflict.map((e) => e.title).join(','))
+  check('条目数量 = 原条目 + 1 份副本', afterConflict.length === merged.length + 1, `${merged.length} → ${afterConflict.length}`)
+  out = await invOk('sync_now', {})
+  check('再同步一次 up_to_date（副本不繁殖）', out.action === 'up_to_date', out.action)
+  const m2 = readFileSync(vaultPath)
 
-  console.log('\n[8] 远端被换成非保险库文件 → 拒绝写入本地')
+  console.log('\n[8] 一端删共享条目、另一端新增 → 合并传播删除')
+  await invOk('unlock_vault', { password: MASTER })
+  await invOk('save_entry', {
+    entry: { id: '', title: '删除传播见证', username: 'w', password: 'Witness!5', url: 'https://witness.example', tags: [], note: '', favorite: false, created_at: 0, updated_at: 0, revision: 0 },
+  })
+  const witnessEntry = (await invOk('list_entries')).find((e) => e.title === '删除传播见证')
+  const m8 = readFileSync(vaultPath)
+  await davPut(m8)
+  // 本地退回 m2，再锁 / 解锁让内存读回 m2，然后删掉 GitHub（写墓碑）
+  writeFileSync(vaultPath, m2)
+  await invOk('lock_vault')
+  await invOk('unlock_vault', { password: MASTER })
+  await invOk('delete_entry', { id: gh.id })
+  const m9 = readFileSync(vaultPath)
+  out = await invOk('sync_now', {})
+  check('action=merged', out.action === 'merged', `${out.action} / ${out.reason}`)
+  check('原因里写明删除与新增', /删除 1/.test(out.reason || '') && /新增 1/.test(out.reason || ''), out.reason)
+  check('合并后远端与本地一致', sha(readFileSync(vaultPath)) === sha(await davGet()))
+  await invOk('unlock_vault', { password: MASTER })
+  const afterDelete = await invOk('list_entries')
+  check('被删条目没有复活', !afterDelete.some((e) => e.id === gh.id), afterDelete.map((e) => e.title).join(','))
+  check('远端新增的条目还在', afterDelete.some((e) => e.id === witnessEntry.id))
+
+  console.log('\n[9] 一端删除后另一端又改 → 以改动时间复活')
+  await invOk('unlock_vault', { password: MASTER })
+  const wFull = await invOk('get_entry', { id: witnessEntry.id })
+  await invOk('delete_entry', { id: witnessEntry.id })
+  const m10 = readFileSync(vaultPath)
+  await davPut(m10)
+  writeFileSync(vaultPath, m9)
+  await invOk('lock_vault')
+  await invOk('unlock_vault', { password: MASTER })
+  await invOk('save_entry', { entry: { ...wFull, password: 'WitnessRevived!6', revision: 0 } })
+  out = await invOk('sync_now', {})
+  check('action=merged', out.action === 'merged', `${out.action} / ${out.reason}`)
+  check('原因里写明恢复', /恢复 1/.test(out.reason || ''), out.reason)
+  await invOk('unlock_vault', { password: MASTER })
+  const afterRevive = await invOk('list_entries')
+  check('条目被复活', afterRevive.some((e) => e.id === witnessEntry.id))
+  out = await invOk('sync_now', {})
+  check('复活后再同步 up_to_date（墓碑已清）', out.action === 'up_to_date', out.action)
+
+  console.log('\n[10] 远端被换成非保险库文件 → 拒绝写入本地')
   await davPut(Buffer.from('this is not a vault, just text padding to be long enough 0123456789'))
   const before = sha(readFileSync(vaultPath))
   const err = await invErr('sync_now', {})
   check('拒绝下载并报错', typeof err === 'string' && /不是 Vaultine 保险库|magic/.test(err), String(err))
   check('本地文件未被写坏', sha(readFileSync(vaultPath)) === before)
 
-  console.log('\n[9] 断开连接')
+  console.log('\n[11] 断开连接')
   st = await invOk('sync_disconnect')
   check('配置已清除', st.configured === false)
   check('密码文件已删', st.has_password === false)

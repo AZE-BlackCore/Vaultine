@@ -4,14 +4,16 @@
 ; 为什么不交给主程序：卸载时主程序可能已经被删或被换掉，钩子跑在安装器的进程里，
 ; 是唯一还确定在位的时机。
 
-; 卸载前清理：三个 Chromium 系浏览器的 HKCU 根键 + 我们写的那份 manifest。
+; 卸载前清理：三个 Chromium 系浏览器 + Firefox 的 HKCU 根键，以及我们写的两份 manifest。
 ; 只删 io.vaultine.bridge 这一个子键，不碰同级其他 host。
 !macro NSIS_HOOK_PREUNINSTALL
   DetailPrint "清理浏览器插件注册（native host）…"
   DeleteRegKey HKCU "Software\Google\Chrome\NativeMessagingHosts\io.vaultine.bridge"
   DeleteRegKey HKCU "Software\Microsoft\Edge\NativeMessagingHosts\io.vaultine.bridge"
   DeleteRegKey HKCU "Software\Chromium\NativeMessagingHosts\io.vaultine.bridge"
+  DeleteRegKey HKCU "Software\Mozilla\NativeMessagingHosts\io.vaultine.bridge"
   Delete "$LOCALAPPDATA\Vaultine\native-host\io.vaultine.bridge.json"
+  Delete "$LOCALAPPDATA\Vaultine\native-host\io.vaultine.bridge.firefox.json"
   RMDir "$LOCALAPPDATA\Vaultine\native-host"
   ; bridge.token 是 bridge 运行时生成的随机令牌（命名管道鉴权用），不属于安装文件，
   ; 但卸载后已没有人会读它，留着只是一个孤儿文件。

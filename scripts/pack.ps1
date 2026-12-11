@@ -147,7 +147,7 @@ function Pack-Desktop {
     $docsStage = Join-Path $desktopStage 'docs'
     New-Item -ItemType Directory -Force -Path $docsStage | Out-Null
     # 内部计划类文档不进包：读者拿到的是产品说明，不是我们的开发排期
-    $docMd = @(Get-ChildItem -LiteralPath $docsSrc -Filter '*.md' -File | Where-Object { $_.Name -notmatch '后续开发计划|路线图' })
+    $docMd = @(Get-ChildItem -LiteralPath $docsSrc -Filter '*.md' -File | Where-Object { $_.Name -notmatch '后续开发计划|路线图|版本发布计划|版本规划' })
     Copy-Item -Path $docMd.FullName -Destination $docsStage
     $shotsSrc = Join-Path $docsSrc 'screenshots'
     $shotsStage = Join-Path $docsStage 'screenshots'
