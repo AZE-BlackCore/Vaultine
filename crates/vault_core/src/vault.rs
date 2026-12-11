@@ -24,7 +24,18 @@ use crate::secret::LockedKey;
 use zeroize::Zeroizing;
 
 pub const MAGIC: [u8; 4] = *b"VLTN";
-pub const FORMAT_VERSION: u8 = 1;
+/// 当前写出的格式版本。
+///
+/// v2 与 v1 的差别只有一处：密文 payload 里多了 `tombstones`（删除墓碑），
+/// 明文头部完全没变——所以老版本仍能凭头部认文件，但读到 v2 时会以
+/// 「不支持的格式版本」明确拒绝，而不是静默丢掉墓碑后照常保存（那会让删除信息蒸发）。
+pub const FORMAT_VERSION: u8 = 2;
+/// 仍能读进来的最低版本。v1 库照常打开，首次保存即升级为 v2。
+pub const MIN_READ_VERSION: u8 = 1;
+
+fn version_readable(v: u8) -> bool {
+    (MIN_READ_VERSION..=FORMAT_VERSION).contains(&v)
+}
 const HEADER_PREFIX: usize = 9; // 4 magic + 1 version + 4 len
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -325,10 +336,28 @@ impl Vault {
     pub fn remove(&mut self, id: &str) -> Result<()> {
         let payload = self.payload.as_mut().ok_or(VaultError::Locked)?;
         let before = payload.entries.len();
-        payload.entries.retain(|e| e.id != id);
+        let mut removed_title = String::new();
+        payload.entries.retain(|e| {
+            if e.id == id {
+                removed_title = e.title.clone();
+                false
+            } else {
+                true
+            }
+        });
         if payload.entries.len() == before {
             return Err(VaultError::EntryNotFound(id.to_string()));
         }
+        // 墓碑：只删条目不写墓碑，另一端那份副本会在下次同步时把它「复活」。
+        // 只留 id / 标题 / 时间，不含任何口令内容。
+        let at = now_secs();
+        payload.tombstones.retain(|t| t.id != id);
+        payload.tombstones.push(crate::model::Tombstone {
+            id: id.to_string(),
+            title: removed_title,
+            deleted_at: at,
+        });
+        payload.prune_tombstones();
         self.save_with_summary("删除条目".to_string())
     }
 
@@ -347,6 +376,24 @@ impl Vault {
 
     pub fn health(&self) -> Result<HealthReport> {
         Ok(health_report(self.entries()?))
+    }
+
+    /// 当前密文 payload 的一份拷贝：同步合并要拿本机 / 远端 / 基线三份做三方比较。
+    pub fn payload_clone(&self) -> Result<Payload> {
+        self.payload.clone().ok_or(VaultError::Locked)
+    }
+
+    /// 用合并结果替换内容并落盘。只允许在解锁态调用——没有密钥就写不出密文。
+    /// 头部（salt / 主密码 / device_id）保持不变，只递增 revision 并记一条快照。
+    pub fn replace_payload(&mut self, payload: Payload, summary: impl Into<String>) -> Result<()> {
+        if self.payload.is_none() {
+            return Err(VaultError::Locked);
+        }
+        self.payload = Some(payload);
+        if let Some(p) = self.payload.as_mut() {
+            p.prune_tombstones();
+        }
+        self.save_with_summary(summary.into())
     }
 
     pub fn totp(&self, id: &str) -> Result<Option<(String, u64)>> {
@@ -399,6 +446,7 @@ impl Vault {
         {
             let revision = self.header.revision;
             if let Some(p) = self.payload.as_mut() {
+                p.prune_tombstones();
                 p.push_snapshot(summary, revision);
             }
         }
@@ -409,6 +457,9 @@ impl Vault {
         let key = self.key.as_ref().ok_or(VaultError::Locked)?;
         let payload = self.payload.as_ref().ok_or(VaultError::Locked)?;
 
+        // 读写版本对齐：打开 v1 库后第一次保存就升级成 v2，
+        // 头部里的 version 必须跟着前缀字节一起变，否则文件自称 v1、实际是 v2 布局。
+        self.header.version = FORMAT_VERSION;
         let header_bytes = serde_json::to_vec(&self.header)?;
         let plain = Zeroizing::new(serde_json::to_vec(payload)?);
         let cipher = encrypt(key.as_bytes(), &header_bytes, &plain)?;
@@ -466,7 +517,7 @@ pub fn read_header(path: &Path) -> Result<Header> {
     if pre[0..4] != MAGIC {
         return Err(VaultError::BadFormat("magic 不匹配，不是 Vaultine 保险库".into()));
     }
-    if pre[4] != FORMAT_VERSION {
+    if !version_readable(pre[4]) {
         return Err(VaultError::BadFormat(format!("不支持的格式版本 {}", pre[4])));
     }
     let len = u32::from_le_bytes([pre[5], pre[6], pre[7], pre[8]]) as usize;
@@ -488,7 +539,7 @@ pub fn read_header_bytes(raw: &[u8]) -> Result<Header> {
     if raw[0..4] != MAGIC {
         return Err(VaultError::BadFormat("magic 不匹配，不是 Vaultine 保险库".into()));
     }
-    if raw[4] != FORMAT_VERSION {
+    if !version_readable(raw[4]) {
         return Err(VaultError::BadFormat(format!("不支持的格式版本 {}", raw[4])));
     }
     let len = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]) as usize;
@@ -499,6 +550,14 @@ pub fn read_header_bytes(raw: &[u8]) -> Result<Header> {
     Ok(header)
 }
 
+/// 从内存里的密文字节解出 payload：同步合并要比较本机 / 远端 / 基线三份，
+/// 远端那份还没落盘，没法走 `open_with_key`。
+pub fn payload_from_bytes(key: &[u8; 32], raw: &[u8]) -> Result<Payload> {
+    let (_, header_bytes, cipher) = parse_file(raw)?;
+    let plain = Zeroizing::new(decrypt(key, &header_bytes, &cipher).map_err(|_| VaultError::WrongPassword)?);
+    Ok(serde_json::from_slice(&plain)?)
+}
+
 fn parse_file(raw: &[u8]) -> Result<(Header, Vec<u8>, Vec<u8>)> {
     if raw.len() < HEADER_PREFIX + 12 + 16 {
         return Err(VaultError::BadFormat("文件过短".into()));
@@ -506,7 +565,7 @@ fn parse_file(raw: &[u8]) -> Result<(Header, Vec<u8>, Vec<u8>)> {
     if raw[0..4] != MAGIC {
         return Err(VaultError::BadFormat("magic 不匹配，不是 Vaultine 保险库".into()));
     }
-    if raw[4] != FORMAT_VERSION {
+    if !version_readable(raw[4]) {
         return Err(VaultError::BadFormat(format!("不支持的格式版本：{}", raw[4])));
     }
     let hdr_len = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]) as usize;
@@ -662,8 +721,8 @@ mod tests {
         let hdr_len = u32::from_le_bytes([raw[5], raw[6], raw[7], raw[8]]) as usize;
         let header = String::from_utf8_lossy(&raw[HEADER_PREFIX..HEADER_PREFIX + hdr_len]).to_string();
 
-        // 只在头部 JSON 里做等长改写（version 1 -> 7），保证偏移不变、AAD 变化
-        let patched = header.replacen("\"version\":1", "\"version\":7", 1);
+        // 只在头部 JSON 里做等长改写（version 2 -> 7），保证偏移不变、AAD 变化
+        let patched = header.replacen("\"version\":2", "\"version\":7", 1);
         assert_eq!(patched.len(), header.len(), "头部改写必须等长");
 
         let mut tampered = raw.clone();

@@ -6,6 +6,7 @@ pub mod backup;
 pub mod generator;
 pub mod import;
 pub mod match_url;
+pub mod merge;
 pub mod model;
 pub mod portable;
 pub mod secret;
@@ -20,10 +21,11 @@ pub use match_url::{match_entries, match_entry, parse_site, MatchLevel, Site, Si
 pub use model::{
     health_report, is_common_password, now_secs, password_bits, password_strength, Entry,
     EntryPreview, HealthEntry, HealthIssue, HealthReport, PasswordHistory, Payload, Snapshot,
-    PASSWORD_HISTORY_MAX,
+    PASSWORD_HISTORY_MAX, Tombstone,
 };
+pub use merge::{three_way, MergeReport};
 pub use secret::LockedKey;
-pub use vault::{read_header, read_header_bytes, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};
+pub use vault::{payload_from_bytes, read_header, read_header_bytes, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC, MIN_READ_VERSION};
 
 /// 数据库文件名约定。
 pub const DEFAULT_VAULT_FILE: &str = "personal.vault";

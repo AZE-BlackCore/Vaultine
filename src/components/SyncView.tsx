@@ -146,6 +146,7 @@ export default function SyncView({ onToast }: Props) {
       await load()
       if (o.action === 'uploaded') onToast('已上传到远端')
       else if (o.action === 'downloaded') onToast('已从远端下载，旧库留在历史版本')
+      else if (o.action === 'merged') onToast(o.reason)
       else if (o.action === 'up_to_date') onToast('两边一致，无需同步')
     } catch (e) {
       setErr(String(e))

@@ -1,13 +1,13 @@
 # Vaultine `.vault` 文件格式规范
 
-> 格式版本 **1**（对应 `FORMAT_VERSION = 1`）｜ 实现：`crates/vault_core/src/vault.rs`
+> 格式版本 **2**（对应 `FORMAT_VERSION = 2`；仍可读 v1）｜ 实现：`crates/vault_core/src/vault.rs`
 
 ## 1. 字节布局
 
 | 偏移 | 长度 | 字段 | 说明 |
 |---|---|---|---|
 | 0 | 4 | `magic` | 固定 ASCII `VLTN` |
-| 4 | 1 | `version` | 格式版本，当前 `0x01` |
+| 4 | 1 | `version` | 格式版本，当前 `0x02`（v1 可读，读取后保存即升级） |
 | 5 | 4 | `header_len` | u32 小端，头部 JSON 字节数 |
 | 9 | `header_len` | `header` | UTF-8 JSON，见 §2 |
 | 9+`header_len` | 余下 | `ciphertext` | `nonce(12) ‖ 密文 ‖ tag(16)` |
@@ -19,7 +19,7 @@
 ```json
 {
   "format": "vaultine.vault",
-  "version": 1,
+  "version": 2,
   "kdf": { "m_cost": 65536, "t_cost": 3, "p": 4 },
   "salt": "Base64(16B 随机盐)",
   "cipher": "chacha20poly1305",
@@ -81,18 +81,27 @@ DEK = Argon2id(
   ],
   "snapshots": [
     { "id": "uuid", "time": 1767312000, "summary": "更新条目「GitHub」", "revision": 7 }
+  ],
+  "tombstones": [
+    { "id": "uuid-v4", "title": "已删除的条目", "deleted_at": 1767312000 }
   ]
 }
 ```
 
 - `snapshots` 只保存**操作摘要**（谁在什么时候改了什么），不保存历史明文副本，
   目的是给未来的多设备同步提供冲突线索，同时控制文件体积（最多 20 条）。
+- `tombstones`（v2 新增）是**删除墓碑**：删条目时记下 id、删除时的标题与时间。
+  三方合并靠它把「删除」传播到另一端，否则另一端那份副本会把删掉的条目复活。
+  不含任何口令内容；最多 500 条、保留一年，超出的按删除时间淘汰。
+  字段为 `#[serde(default, skip_serializing_if = "Vec::is_empty")]`，所以 v1 文件读进来是空表、
+  空表也不会写回文件。
 - 未实现字段：`attachments`（证书 / 私钥文件内嵌）、`custom_fields`。
 
 ## 6. 兼容与演进
 
-- `version` 不匹配时直接拒绝打开，不尝试猜测。
-- 升级格式时：新增 `version = 2` 的读写分支，打开旧文件后自动以新格式重写（迁移前先做 `.vault.bak` 备份）。
+- 读出时接受 `1..=2`；写出永远是当前版本（v1 库打开后第一次保存即升级为 v2，头部 `version` 与文件前缀同时改）。
+- 老客户端读到 v2 会以「不支持的格式版本」明确拒绝，而不是静默丢掉墓碑后照常保存——
+  后者会让删除信息蒸发，两端再同步时被删条目会复活。
 - 任何新增字段一律 `#[serde(default)]`，保证旧文件仍可反序列化。
 
 ## 7. 测试向量（单测覆盖）

@@ -28,6 +28,23 @@ fn cfg_paths(data_dir: &Path) -> (PathBuf, PathBuf) {
     (dir.join("sync.json"), dir.join("sync.secret"))
 }
 
+/// 上次同步成功时的密文基线：三方合并要拿它当「共同祖先」。
+/// 只存密文，没有主密码一样打不开；锁屏状态下的同步也不受影响。
+fn base_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("sync").join("base.vault")
+}
+
+/// 每次同步成功（上传 / 下载 / 合并）后刷新基线。写失败只影响下一次合并，不阻断同步。
+fn save_base(data_dir: &Path, bytes: &[u8]) {
+    let p = base_path(data_dir);
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(e) = std::fs::write(&p, bytes) {
+        eprintln!("基线快照写入失败（下次合并只能用人工选择）：{e}");
+    }
+}
+
 #[derive(Serialize)]
 pub struct SyncStatus {
     pub configured: bool,
@@ -104,6 +121,13 @@ fn load_password(data_dir: &Path) -> Result<Option<String>, String> {
     String::from_utf8(plain).map(Some).map_err(|_| "保存的密码不是合法文本".to_string())
 }
 
+/// 当前内存里的文件密钥：只有解锁态才有。锁着返回 `None`，同步照常搬密文。
+fn key_of(app: &AppHandle) -> Option<[u8; 32]> {
+    let state = app.state::<AppState>();
+    let guard = state.vault.lock().ok()?;
+    guard.as_ref().and_then(|v| v.key_copy().ok())
+}
+
 // ---------------------------------------------------------------- 同步主流程
 
 struct Prepared {
@@ -144,7 +168,55 @@ fn write_local_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-fn run_sync(vault_path: PathBuf, data_dir: PathBuf, direction: Direction) -> Result<SyncOutcome, String> {
+/// 试着把「两边都改过」自动合成一份。返回 `None` 表示没有基线 / 解不开 / 没差异，
+/// 调用方按原来的「请选方向」处理。
+///
+/// 三个条件必须同时成立才动手：有基线密文、当前已解锁（有密钥）、三份都能解出 v2 payload。
+/// 缺一个就退回人工选择——合并错了比不合并更糟。
+fn try_merge(
+    p: &Prepared,
+    data_dir: &Path,
+    key: &[u8; 32],
+) -> Result<Option<(Vec<u8>, vault_core::MergeReport)>, String> {
+    let base_raw = match std::fs::read(base_path(data_dir)) {
+        Ok(b) => b,
+        Err(_) => return Ok(None),
+    };
+    let local_raw = std::fs::read(&p.vault_path).map_err(|e| e.to_string())?;
+    let remote_raw = p.dav.get(&p.cfg.remote_path).map_err(|e| e.to_string())?;
+
+    let (base, local, remote) = match (
+        vault_core::payload_from_bytes(key, &base_raw),
+        vault_core::payload_from_bytes(key, &local_raw),
+        vault_core::payload_from_bytes(key, &remote_raw),
+    ) {
+        (Ok(b), Ok(l), Ok(r)) => (b, l, r),
+        _ => return Ok(None),
+    };
+
+    let (merged, report) = vault_core::three_way(&base, &local, &remote);
+    if !report.touched() {
+        return Ok(None);
+    }
+
+    // 写回本地走 open_with_key + replace_payload：salt / 主密码 / device_id 都不变，
+    // 只是内容换成合并结果，用户不需要重新设置任何东西。
+    let mut vault = vault_core::Vault::open_with_key(&p.vault_path, key).map_err(|e| e.to_string())?;
+    vault
+        .replace_payload(merged, format!("同步合并：{}", report.summary()))
+        .map_err(|e| e.to_string())?;
+    drop(vault);
+
+    let bytes = std::fs::read(&p.vault_path).map_err(|e| e.to_string())?;
+    Ok(Some((bytes, report)))
+}
+
+fn run_sync(
+    vault_path: PathBuf,
+    data_dir: PathBuf,
+    direction: Direction,
+    key: Option<[u8; 32]>,
+) -> Result<SyncOutcome, String> {
     let (json_path, _) = cfg_paths(&data_dir);
     let mut file = SyncFile::load(&json_path);
     let p = prepare(&vault_path, &data_dir, file.config.clone())?;
@@ -205,6 +277,8 @@ fn run_sync(vault_path: PathBuf, data_dir: PathBuf, direction: Direction) -> Res
             file.last_synced_at = Some(now);
             file.last_error = None;
             file.save(&json_path).map_err(|e| e.to_string())?;
+            // 基线：下次撞上「两边都改过」时，靠它才知道哪些字段是各自改的
+            save_base(&data_dir, &bytes);
             Ok(SyncOutcome {
                 action: "uploaded".into(),
                 reason: if first_time { "远端原本没有保险库，已上传".into() } else { "本地有改动，已上传".into() },
@@ -225,6 +299,8 @@ fn run_sync(vault_path: PathBuf, data_dir: PathBuf, direction: Direction) -> Res
             file.last_synced_at = Some(now);
             file.last_error = None;
             file.save(&json_path).map_err(|e| e.to_string())?;
+            // 基线跟着换成刚下载的这一份
+            save_base(&data_dir, &bytes);
             Ok(SyncOutcome {
                 action: "downloaded".into(),
                 reason: "远端有更新的版本，已下载（旧库留在历史版本里）".into(),
@@ -234,6 +310,41 @@ fn run_sync(vault_path: PathBuf, data_dir: PathBuf, direction: Direction) -> Res
             })
         }
         Action::Conflict { kind } => {
+            // 「两边都改过」且已解锁、有基线 → 先试自动合并。
+            // FirstLink 不试：那时候根本没有共同祖先，合出来的东西没有依据。
+            if matches!(kind, ConflictKind::BothChanged) {
+                if let Some(key) = key {
+                    match try_merge(&p, &data_dir, &key) {
+                        Ok(Some((bytes, report))) => {
+                            let stamp = p
+                                .dav
+                                .put(&p.cfg.remote_path, &bytes)
+                                .map_err(|e| e.to_string())?;
+                            let local_stamp = read_local_stamp(&p.vault_path)?
+                                .ok_or_else(|| "合并后读不到本地文件".to_string())?;
+                            file.progress = Some(SyncProgress {
+                                local: local_stamp,
+                                remote: stamp,
+                                at: now,
+                            });
+                            file.last_synced_at = Some(now);
+                            file.last_error = None;
+                            file.save(&json_path).map_err(|e| e.to_string())?;
+                            save_base(&data_dir, &bytes);
+                            return Ok(SyncOutcome {
+                                action: "merged".into(),
+                                reason: format!("两边都改过，已自动合并：{}", report.summary()),
+                                remote_revision: None,
+                                remote_device: None,
+                                at: now,
+                            });
+                        }
+                        // 没有基线 / 解不开 / 合并后没有差异 → 退回人工选择
+                        Ok(None) => {}
+                        Err(e) => eprintln!("自动合并失败，退回人工选择：{e}"),
+                    }
+                }
+            }
             let reason = match kind {
                 ConflictKind::FirstLink => {
                     "远端已经有保险库，本地从未同步过。请选择以哪一边为准——这一步不会自动决定".to_string()
@@ -258,7 +369,9 @@ fn run_sync(vault_path: PathBuf, data_dir: PathBuf, direction: Direction) -> Res
 
 /// 下载覆盖后，内存里那个 Vault 必须丢掉，并且不能让界面继续拿着旧数据。
 fn reset_in_memory(app: &AppHandle, outcome: &SyncOutcome) {
-    if outcome.action != "downloaded" {
+    // 下载覆盖和自动合并都会把磁盘上的文件换成新内容：内存里那个 Vault 的密钥
+    // 还对应旧文件，留着只会写回一个和新文件无关的库
+    if outcome.action != "downloaded" && outcome.action != "merged" {
         return;
     }
     let state = app.state::<AppState>();
@@ -394,7 +507,10 @@ pub async fn sync_now(app: AppHandle, direction: Option<Direction>) -> Result<Sy
     let data_dir = state.data_dir.clone();
     let dir = direction.unwrap_or(Direction::Auto);
 
-    let joined = tauri::async_runtime::spawn_blocking(move || run_sync(vault_path, data_dir, dir)).await;
+    // 合并要用密钥；锁着就传 None，走原来的「请选方向」路径
+    let key = key_of(&app);
+    let joined =
+        tauri::async_runtime::spawn_blocking(move || run_sync(vault_path, data_dir, dir, key)).await;
     SYNCING.store(false, Ordering::SeqCst);
     let outcome = joined.map_err(|e| e.to_string())??;
 
@@ -477,7 +593,7 @@ pub fn start_auto_sync(app: AppHandle) {
         if SYNCING.swap(true, Ordering::SeqCst) {
             continue;
         }
-        let result = run_sync(vault_path, data_dir, Direction::Auto);
+        let result = run_sync(vault_path, data_dir, Direction::Auto, key_of(&app));
         SYNCING.store(false, Ordering::SeqCst);
 
         match result {

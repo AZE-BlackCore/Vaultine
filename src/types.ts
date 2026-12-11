@@ -176,7 +176,7 @@ export interface SyncStatus {
   auto_paused: boolean
 }
 
-export type SyncAction = 'uploaded' | 'downloaded' | 'up_to_date' | 'conflict'
+export type SyncAction = 'uploaded' | 'downloaded' | 'up_to_date' | 'conflict' | 'merged'
 
 export interface SyncOutcome {
   action: SyncAction

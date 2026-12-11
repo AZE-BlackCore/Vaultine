@@ -186,9 +186,29 @@ pub struct Snapshot {
 pub struct Payload {
     pub entries: Vec<Entry>,
     pub snapshots: Vec<Snapshot>,
+    /// 删除墓碑：删掉的条目留一条 id + 时间，三方合并才能把删除传播出去。
+    ///
+    /// 只在本机删过才写；`serde(default)` 让 0.4.x 写的库（无此字段）照常读。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tombstones: Vec<Tombstone>,
+}
+
+/// 一条删除记录。只存在密文 payload 里，明文头部不出现。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Tombstone {
+    pub id: String,
+    /// 删除时的标题：合并后界面上能说清「哪条被删了」，墓碑过期清理时也便于人工核对
+    pub title: String,
+    pub deleted_at: u64,
 }
 
 impl Payload {
+    /// 墓碑最多留多少条：正常库一年删不了这么多，超出说明有别的毛病，先按时间淘汰
+    pub const TOMBSTONE_MAX: usize = 500;
+    /// 墓碑保留一年。合并的窗口是「两台机器多久会同步一次」，一年足够宽；
+    /// 再久的墓碑已经没有传播价值，留着只是让文件变大
+    pub const TOMBSTONE_TTL_SECS: u64 = 365 * 24 * 3600;
+
     pub fn push_snapshot(&mut self, summary: impl Into<String>, revision: u64) {
         self.snapshots.push(Snapshot {
             id: uuid::Uuid::new_v4().to_string(),
@@ -200,6 +220,19 @@ impl Payload {
         if self.snapshots.len() > 20 {
             let overflow = self.snapshots.len() - 20;
             self.snapshots.drain(0..overflow);
+        }
+    }
+
+    /// 淘汰过旧 / 过多的墓碑。每次保存都调一次，不用定时任务。
+    pub fn prune_tombstones(&mut self) {
+        let now = now_secs();
+        let ttl = Self::TOMBSTONE_TTL_SECS;
+        self.tombstones.retain(|t| now.saturating_sub(t.deleted_at) <= ttl);
+        if self.tombstones.len() > Self::TOMBSTONE_MAX {
+            // 留最近的（删除时间最大的）
+            self.tombstones.sort_by_key(|t| t.deleted_at);
+            let overflow = self.tombstones.len() - Self::TOMBSTONE_MAX;
+            self.tombstones.drain(0..overflow);
         }
     }
 }
