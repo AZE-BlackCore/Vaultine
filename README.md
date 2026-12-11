@@ -1,6 +1,6 @@
 # Vaultine · 本地优先的密码管理器
 
-> 版本 **0.3.0**（开发中）· Windows 10 / 11 x64
+> 版本 **0.3.1**（开发中）· Windows 10 / 11 x64
 
 Vaultine 把密码存在你机器上的**一个加密文件**里：不注册账号、不联网注册、不上传云端。
 解开它只需要一个东西——你自己设的主密码。想多设备用时可以接 WebDAV，上传的也始终是加密后的文件本体。
@@ -20,7 +20,7 @@ Vaultine 把密码存在你机器上的**一个加密文件**里：不注册账�
 每个发行版都附 `SHA256SUMS.txt`，下载后可以核对：
 
 ```powershell
-Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\Vaultine-Desktop-0.3.1-win-x64-setup.exe -Algorithm SHA256
 ```
 
 系统要求：Windows 10 或 11（x64）。界面基于 WebView2，Win11 自带，Win10 通常随 Edge 一起装好了。
@@ -86,7 +86,7 @@ Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
    注册不需要管理员权限，注册完**重启浏览器**才会生效。不想用了点「撤销注册」。
    界面会实时显示 bridge 是否在位、三个浏览器各自的注册状态，以及当前放行了哪几个 ID。
 
-![安全设置里的浏览器插件区块：三个浏览器各一行 ID，注册后显示已放行的 ID 与三个 ✓](docs/screenshots/native-host-registered.png)
+![安全设置里的浏览器插件区块：三个浏览器各一行 ID，注册后显示已放行的 ID 与三个 ✓](docs/screenshots/native-host-registered.webp)
 
 **能做什么**：
 
@@ -97,9 +97,9 @@ Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
 - 「此站点自动填充」默认关：打开后，下次打开该域名时自动填。只填顶层页面、只在精确匹配的条目恰好一条时填、
   锁定时静默不填。
 
-![扩展弹窗：条目与两个入口](docs/screenshots/extension-popup-main.png)
+![扩展弹窗：条目与两个入口](docs/screenshots/extension-popup-main.webp)
 
-![扩展弹窗：生成密码](docs/screenshots/extension-generator.png)
+![扩展弹窗：生成密码](docs/screenshots/extension-generator.webp)
 
 自动填充**默认关闭**是有意为之：密码一旦进入页面就活在 DOM 里，页面自己的脚本能读到。手动填充把暴露窗口
 限制在「点的那几秒」，自动填充会扩大到「打开这个站点之后」。所以由你按站点逐个决定。代价是插件需要
@@ -113,7 +113,7 @@ Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
 左侧「同步」→ 填 WebDAV 目录地址、用户名、应用密码 → 保存并启用 → 点「立即同步」。
 坚果云这类服务要单独生成**应用密码**，不要用登录密码。
 
-![WebDAV 同步面板](docs/screenshots/sync-webdav.png)
+![WebDAV 同步面板](docs/screenshots/sync-webdav.webp)
 
 **上传的就是磁盘上那个 `.vault` 文件的原始字节**，中间不解密。服务端拿到的和你本地完全一样——没有主密码，
 它只是一堆随机数据。所以不必信任服务端。
@@ -176,7 +176,7 @@ Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
 11. 安装包与 exe 未做数字签名；`Program Files` 的 perMachine 安装模式未打包验证（目前只有 current-user 模式）。
 12. 卸载会清掉 Chrome / Edge / Chromium 三处 native host 登记项和 `%LOCALAPPDATA%\Vaultine\native-host\` 下的
     manifest；但**绿色版 zip 没有卸载程序**，用绿色版注册过的登记项要在设置页点「撤销注册」，或手动删注册表。
-13. 自动锁定由后端计时（每 20 秒检查一次），收进托盘也照常生效，实际锁定可能比 10 分钟晚十几秒。
+13. 自动锁定由后端计时，收进托盘也照常生效：空闲满 10 分钟后在下一次唤醒时立刻锁，误差在秒级。
     进程被强杀时不会留下「已锁定」状态——但那把密钥也随进程一起消失了。
 14. 自动填充、生成密码后填入真实注册页这两条只在少量站点验证过。遇到填不进去的表单（多步骤注册、
     iframe 内的表单）属于已知会撞的情况，欢迎反馈具体站点。
@@ -185,27 +185,27 @@ Get-FileHash .\Vaultine-Desktop-0.3.0-win-x64-setup.exe -Algorithm SHA256
 
 ## 九、界面
 
-![桌面端主界面与新建条目面板](docs/screenshots/window-newentry-desktop.png)
+![桌面端主界面与新建条目面板](docs/screenshots/window-newentry-desktop.webp)
 
 窄屏（≤860px）自动切成移动布局：列表占满，详情面板从右侧滑入，底部是标签栏。
 
-![窄屏详情面板](docs/screenshots/window-newentry-mobile.png)
+![窄屏详情面板](docs/screenshots/window-newentry-mobile.webp)
 
-![锁屏：使用 Windows Hello 解锁](docs/screenshots/hello-lockscreen.png)
+![锁屏：使用 Windows Hello 解锁](docs/screenshots/hello-lockscreen.webp)
 
-![安全设置 · 更换主密码](docs/screenshots/settings-change-password.png)
+![安全设置 · 更换主密码](docs/screenshots/settings-change-password.webp)
 
 历史版本可以逐份预览条目标题与账号，确认是那一版再恢复：
 
-![安全设置 · 历史版本：展开预览某一版的条目（只显示标题与账号）](docs/screenshots/settings-history.png)
+![安全设置 · 历史版本：展开预览某一版的条目（只显示标题与账号）](docs/screenshots/settings-history.webp)
 
 顶栏的方形箭头图标打开「导入 / 导出」：格式分段按钮 + 「包含密码」开关，打开开关才写明文。
 
-![导入 / 导出 · 含密码时的明示警告](docs/screenshots/portability-secret.png)
+![导入 / 导出 · 含密码时的明示警告](docs/screenshots/portability-secret.webp)
 
 导入不用选来源，格式按文件内容判断。从别家搬家的说明与步骤也写在这个面板里：
 
-![导入 / 导出 · 导入区列出支持的来源与从 Bitwarden 导出的步骤](docs/screenshots/import-bitwarden.png)
+![导入 / 导出 · 导入区列出支持的来源与从 Bitwarden 导出的步骤](docs/screenshots/import-bitwarden.webp)
 
 更多界面图在 `docs/screenshots/`。
 
@@ -233,7 +233,7 @@ Hello 与 WebDAV 凭据都绑当前 Windows 账户，需要重新设置。
 
 其他文档：
 
-- [0.3.0 全量测试与打包验证](docs/20261209-Vaultine-0.3.0-全量测试与打包验证.md) — 本版本测试结果、安装 / 卸载实测、资产哈希
+- [0.3.1 全量测试与打包验证](docs/20261211-Vaultine-0.3.1-全量测试与打包验证.md) — 本版本测试结果、安装 / 卸载实测、资产哈希
 - [变更记录](CHANGELOG.md) — 每个正式版本改了什么
 - [架构设计](docs/01-架构设计.md) — 三层划分、状态机、命令清单
 - [Vault 文件格式规范](docs/02-Vault文件格式规范.md) — 文件头、密文布局、版本演进

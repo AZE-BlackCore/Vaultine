@@ -6,7 +6,8 @@
 .DESCRIPTION
     桌面端（版本取自 package.json）
       Vaultine-Desktop-<ver>-win-x64-setup.exe    NSIS 安装包，取 build\target\release\bundle\nsis 的产物
-      Vaultine-Desktop-<ver>-win-x64-portable.zip 绿色版：Vaultine.exe + vaultine-bridge.exe + README + docs
+      Vaultine-Desktop-<ver>-win-x64-portable.zip 绿色版：Vaultine.exe + vaultine-bridge.exe + README + CHANGELOG
+                                                + docs\*.md + docs\screenshots\*.webp（开发期原始 png 不进包）
 
     插件端（版本取自 extension\manifest.json）
       Vaultine-Extension-<extver>.zip             extension\ 原样打包，附 native host 注册脚本
@@ -139,7 +140,31 @@ function Pack-Desktop {
     # README 的文档索引里指向 CHANGELOG，包里缺它就成了死链
     $changelog = Join-Path $root 'CHANGELOG.md'
     if (Test-Path -LiteralPath $changelog) { Copy-Item -LiteralPath $changelog -Destination $desktopStage }
-    Copy-Item -LiteralPath (Join-Path $root 'docs') -Destination $desktopStage -Recurse
+
+    # 绿色版只带对外文档：docs\*.md + 被 README 引用的 webp 截图。
+    # 原始 png 是开发期抓帧（23 张 5.34 MB），进包只会让下载体积翻几倍，留在仓库里即可。
+    $docsSrc = Join-Path $root 'docs'
+    $docsStage = Join-Path $desktopStage 'docs'
+    New-Item -ItemType Directory -Force -Path $docsStage | Out-Null
+    # 内部计划类文档不进包：读者拿到的是产品说明，不是我们的开发排期
+    $docMd = @(Get-ChildItem -LiteralPath $docsSrc -Filter '*.md' -File | Where-Object { $_.Name -notmatch '后续开发计划|路线图' })
+    Copy-Item -Path $docMd.FullName -Destination $docsStage
+    $shotsSrc = Join-Path $docsSrc 'screenshots'
+    $shotsStage = Join-Path $docsStage 'screenshots'
+    $webp = @(Get-ChildItem -LiteralPath $shotsSrc -Filter '*.webp' -File -ErrorAction SilentlyContinue)
+    if ($webp.Count -gt 0) {
+        New-Item -ItemType Directory -Force -Path $shotsStage | Out-Null
+        Copy-Item -Path $webp.FullName -Destination $shotsStage
+    }
+    # 文档一变就要跟着重打资产（RELEASE_QUALITY_RULES Q6）：README 引用的图必须真的在包里
+    $readmeText = Get-Content -LiteralPath (Join-Path $root 'README.md') -Raw
+    # 只取带图片后缀的引用：README 里还有 `docs/screenshots/` 这种代码片段，不能当成文件名
+    $refs = [regex]::Matches($readmeText, 'docs/screenshots/[A-Za-z0-9._-]+\.(webp|png|jpg|jpeg)') | ForEach-Object { $_.Value -replace '^docs/screenshots/', '' } | Sort-Object -Unique
+    $missingShots = @($refs | Where-Object { -not (Test-Path -LiteralPath (Join-Path $shotsStage $_)) })
+    if ($missingShots.Count -gt 0) {
+        Fail ('README 引用的截图不在包里：' + ($missingShots -join ', ')) '检查 docs\screenshots\*.webp 是否生成，或改用已存在的文件名'
+    }
+    Note ("包内文档：{0} 篇 md / {1} 张 webp（{2:N0} 字节）" -f $docMd.Count, $webp.Count, (@($webp | Measure-Object Length -Sum).Sum))
 
     $readme = @"
 Vaultine 桌面端 $ver（Windows x64 · 绿色版）

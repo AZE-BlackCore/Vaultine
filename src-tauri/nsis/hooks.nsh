@@ -17,3 +17,11 @@
   ; 但卸载后已没有人会读它，留着只是一个孤儿文件。
   Delete "$LOCALAPPDATA\Vaultine\bridge.token"
 !macroend
+
+; 卸载后收尾：补删模板漏掉的 WebView2Loader.dll，再把空目录一并删掉。
+; tauri 的安装模板把这个 dll 当 WebView2 运行时附带文件单独拷贝，卸载清单里没有它，
+; 实测卸载后目录里只剩这一个 dll（0.3.0 的验收记录当时写的是「整个目录被删除」，与实况不符）。
+!macro NSIS_HOOK_POSTUNINSTALL
+  Delete "$INSTDIR\WebView2Loader.dll"
+  RMDir "$INSTDIR"
+!macroend
