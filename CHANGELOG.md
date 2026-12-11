@@ -33,6 +33,16 @@
   现在在 `nsis/hooks.nsh` 的 `NSIS_HOOK_POSTUNINSTALL` 里补删，实测卸载后安装目录完全消失。
 - `vaultine-bridge.exe` 随主程序重编到 0.3.1（0.3.0 的桥属性是 `0.3.0.0`），体积 432,128 → 317,952 字节。
 
+### 发布回写
+
+- 提交：`9b166ff`（启动优化）、`e1e868b`（路线图）、`b88cb8c`（0.3.1 收尾）；tag `v0.3.1` 指向 `b88cb8c`。
+- 资产（`release/` 与 Release 同源，已回下载核对哈希一致）：
+  - `Vaultine-Desktop-0.3.1-win-x64-setup.exe` 1,815,880 字节 · `BD98D6E2B9C4429CE1793EF31582B20C7B2438E451F151C33CB5F206F4E581AA`
+  - `Vaultine-Desktop-0.3.1-win-x64-portable.zip` 2,892,181 字节 · `3E1819DC481AFBB119776EB2B6838FC3FD616EFFDC2AD1FBA26A65D66F812457`
+  - `Vaultine-Extension-0.3.1.zip` 26,489 字节 · `F7C455B21CC0B3DDD37537C374CF3EFEDC32D2C0DBDF532F9498E3F1222631CD`
+  - `SHA256SUMS.txt` 315 字节 · `58DD3298BA8E76521EB4DB1346F77574BC3E304DDAFCCBFF3544C6093C5667C2`
+- 安装包内嵌 / 绿色版 / 安装后三处 `vaultine.exe` 字节一致：`D9FA3F8041783AE6F11778DE09213D193EEB3F56BB60BB11AEAFFA10C498177D`。
+
 ---
 
 ## v0.3.0 · 2026-12-09
