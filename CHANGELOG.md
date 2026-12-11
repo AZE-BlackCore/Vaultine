@@ -27,6 +27,26 @@
 - 同步成功后统一更新基线与上次同步指纹；自动合并的结果会立即写回本地并推回远端，避免下一次同步再判成冲突。
 - README 的同步说明、已知限制与 FAQ 改为与 0.5.0 实际行为一致（原先仍写「没有条目级合并」）。
 
+### v0.5.0 发布记录
+
+| 项 | 值 |
+|---|---|
+| tag | `v0.5.0`（annotated）→ `35a2bda` |
+| 提交 | `35a2bda`（0.5.0 代码、文档与测试报告，15 文件 / +532 −113） |
+| Release | `Vaultine 0.5.0 · 多端合并与 Firefox 插件`，资产 5 个：setup / portable / Chromium 扩展 / Firefox 扩展 / `SHA256SUMS.txt` |
+| 远端 | `main` 与 `v0.5.0` 单一 tag，无残留特性分支 |
+| 安装包 | `D5AA2EBEB9D3C448A5B18A100D97A298AAFDAA4E0D5701361828CE9C047CB59D`（1,970,238 字节） |
+| 绿色版 | `6D7E4E466E2AE3A7A488DAFA7B8259108E268EEA9F1D196B845D8250E5146859`（3,118,070 字节） |
+| Chromium 扩展 | `604678C43A6412F5CA380F630507D8A3E392FFAAAF3883BE87538AF86227C9E0`（28,306 字节） |
+| Firefox 扩展 | `012A4DDCE9C2C443A8D991696A421DF4D84BC452F84B3CC54E2604BA26DD0320`（27,578 字节） |
+| 回下载核对 | 五件重新下载后 SHA-256 逐一对上；setup 内嵌 / 绿色版 / 装机三处 `vaultine.exe` 字节一致 |
+| 本版修掉的发布问题 | 0.4 卸载钩子不清理 Firefox native host；0.5 `PREUNINSTALL` 已补删 Mozilla 注册项与 `io.vaultine.bridge.firefox.json` |
+
+### 资产修订（0.5.0）
+
+发布后补写本段，因此仓库里的 `CHANGELOG.md` 比 0.5.0 绿色版包内那份多这一节。
+五份附件与其 `SHA256SUMS.txt` 仍是同一批产物，**没有重传**；核对以发布页附件与随附哈希为准。
+
 ---
 ## v0.4.0 · 2026-12-11
 
