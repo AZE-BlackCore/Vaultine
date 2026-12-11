@@ -10,11 +10,20 @@ export interface EntryPreview {
   updated_at: number
 }
 
+/** 条目级旧密码：改密后自动追加，最多 5 条，导出时不带出 */
+export interface PasswordHistory {
+  password: string
+  /** 被替换掉的时刻（秒） */
+  changed_at: number
+}
+
 export interface Entry {
   id: string
   title: string
   username: string
   password: string
+  /** 改密时由后端自动维护，前端只读展示，提交时原样带回 */
+  password_history?: PasswordHistory[]
   url: string
   /** 额外入口（同一账号的多套子域）。主网址仍放在 url，这两个字段合并参与插件匹配 */
   urls?: string[]
@@ -120,6 +129,18 @@ export interface GenOptions {
   lower: boolean
   digits: boolean
   symbols: boolean
+}
+
+/** 全局热键的真实状态：注册被占用时 registered=false，界面要照实显示 */
+export interface HotkeyStatus {
+  spec: string
+  registered: boolean
+  message: string
+}
+
+export interface PhraseOptions {
+  words: number
+  separator: string
 }
 
 /** 一份历史版本（history/ 下的完整加密文件） */

@@ -25,6 +25,28 @@ export function writeCloseToTray(enabled: boolean): void {
 }
 
 /**
+ * 全局唤出热键。存字符串而不是键码：用户看到什么、存的就是什么，
+ * 换机器/换键位布局时不会出现「存的 0x4B 按下去却是别的字」。
+ */
+const HOTKEY_KEY = 'vaultine.hotkey'
+
+/** 与 Rust 侧 `system_events::DEFAULT_HOTKEY` 保持一致（Ctrl+Shift+Space 实测在本机已被占用） */
+export const DEFAULT_HOTKEY = 'Ctrl+Alt+V'
+
+export function readHotkey(): string {
+  const v = localStorage.getItem(HOTKEY_KEY)
+  return v && v.trim() ? v.trim() : DEFAULT_HOTKEY
+}
+
+export function writeHotkey(spec: string): void {
+  try {
+    localStorage.setItem(HOTKEY_KEY, spec.trim())
+  } catch {
+    /* 存不下就只在本次会话生效 */
+  }
+}
+
+/**
  * 每个浏览器填过的扩展 ID。
  *
  * 扩展 ID 不是秘密（它由路径/公钥算出来，浏览器卡片上就写着），存这里只是免得用户

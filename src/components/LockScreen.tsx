@@ -70,6 +70,8 @@ export default function LockScreen({
             type={visible ? 'text' : 'password'}
             placeholder={exists ? '输入主密码解锁' : '设置主密码（至少 8 位）'}
             autoComplete="off"
+            /* 锁屏是「一进来就打字」的界面：热键唤出和启动都直接落在这一格，省一次 Tab */
+            autoFocus
             value={password}
             disabled={busy}
             onChange={(e) => setPassword(e.target.value)}

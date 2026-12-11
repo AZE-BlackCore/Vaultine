@@ -14,8 +14,10 @@ import type {
   HealthReport,
   HelloErrorInfo,
   HelloStatus,
+  HotkeyStatus,
   ImportReport,
   NativeHostStatus,
+  PhraseOptions,
   SyncConfigInput,
   SyncOutcome,
   SyncStatus,
@@ -423,8 +425,16 @@ export const api = {
         return fresh.id
       }
       const idx = store().findIndex((e) => e.id === entry.id)
-      if (idx >= 0) store()[idx] = { ...entry, updated_at: now(), revision: entry.revision + 1 }
-      else store().unshift({ ...entry, updated_at: now() })
+      if (idx >= 0) {
+        // 与 Rust 侧同口径：密码变了就把旧密码推进历史，最多 5 条
+        const old = store()[idx]
+        const hist = [...(old.password_history ?? [])]
+        if (old.password && old.password !== entry.password) {
+          hist.push({ password: old.password, changed_at: now() })
+          while (hist.length > 5) hist.shift()
+        }
+        store()[idx] = { ...entry, password_history: hist, updated_at: now(), revision: entry.revision + 1 }
+      } else store().unshift({ ...entry, updated_at: now() })
       return entry.id
     }
     return invoke<string>('save_entry', { entry })
@@ -490,6 +500,43 @@ export const api = {
       digits: opts.digits,
       symbols: opts.symbols,
     })
+  },
+
+  /**
+   * 全局热键。返回值是「真注册上了没有」——被别的软件占用时 `registered=false`，
+   * 界面必须照实提示，不能假装成功。
+   */
+  async setHotkey(spec: string): Promise<HotkeyStatus> {
+    if (!isDesktop) return { spec, registered: false, message: '演示模式没有系统热键' }
+    return invoke<HotkeyStatus>('set_hotkey', { spec })
+  },
+
+  async hotkeyStatus(): Promise<HotkeyStatus> {
+    if (!isDesktop) return { spec: '', registered: false, message: '演示模式没有系统热键' }
+    return invoke<HotkeyStatus>('hotkey_status')
+  },
+
+  /**
+   * 口令短语（`correct horse battery staple` 式）。
+   * 与随机密码共用 Rust 侧生成器，桌面端和演示模式的词表口径一致。
+   */
+  async passphrase(opts: PhraseOptions): Promise<string> {
+    if (!isDesktop) {
+      const words = [
+        'amber', 'anchor', 'basket', 'beacon', 'cabin', 'carpet', 'cobalt', 'comet',
+        'copper', 'coral', 'crystal', 'daisy', 'ember', 'falcon', 'fern', 'flint',
+        'garnet', 'harbor', 'hazel', 'indigo', 'ivory', 'jade', 'kettle', 'lantern',
+        'maple', 'marlin', 'meadow', 'nectar', 'olive', 'onyx', 'opal', 'pepper',
+        'quartz', 'raven', 'ridge', 'saffron', 'silver', 'spruce', 'timber', 'tulip',
+        'umber', 'velvet', 'walnut', 'willow', 'yarrow', 'zephyr', 'zinc', 'zinnia',
+      ]
+      const n = Math.max(4, Math.min(12, opts.words))
+      const buf = new Uint32Array(n)
+      crypto.getRandomValues(buf)
+      const sep = ['-', '.', '_', ' '].includes(opts.separator) ? opts.separator : '-'
+      return Array.from(buf, (v) => words[v % words.length]).join(sep)
+    }
+    return invoke<string>('generate_passphrase', { words: opts.words, separator: opts.separator })
   },
 
   /**

@@ -89,8 +89,11 @@ struct JsonExport {
 
 pub fn to_json(entries: &[Entry], include_secrets: bool) -> Result<String> {
     let mut list = entries.to_vec();
-    if !include_secrets {
-        for e in &mut list {
+    for e in &mut list {
+        // 历史口令一律不带出：连「导出但不含密码」这一档都不该把旧密码写进文件，
+        // 何况这份导出常常是发给别人或存到网盘里的
+        e.password_history.clear();
+        if !include_secrets {
             e.password.clear();
             e.totp_secret = None;
         }

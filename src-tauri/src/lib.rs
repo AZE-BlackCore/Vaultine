@@ -20,6 +20,9 @@ mod hello;
 pub mod native_host;
 mod sync;
 mod tray;
+// 全局热键 + 锁屏 / 休眠即锁；只有 Windows 有这套 API
+#[cfg(windows)]
+mod system_events;
 
 /// 主密码错误节流：连续失败 3 次后开始指数退避，挡住脚本化的在线猜测。
 pub struct Throttle {
@@ -470,6 +473,28 @@ fn set_close_to_tray(enabled: bool) {
     tray::set_close_to_tray(enabled);
 }
 
+/// 设置全局热键。返回的是「真注册上了没有」——被别的软件占用是常见情况，
+/// 不能报成功然后按下去没反应。
+#[cfg(windows)]
+#[tauri::command(rename_all = "snake_case")]
+fn set_hotkey(spec: String) -> Result<system_events::HotkeyStatus, String> {
+    system_events::set_hotkey(&spec)
+}
+
+#[cfg(windows)]
+#[tauri::command]
+fn hotkey_status() -> system_events::HotkeyStatus {
+    system_events::status()
+}
+
+/// 口令短语生成（`correct horse battery staple` 式）。与随机密码共用 generator 模块，
+/// 桌面端、扩展、演示模式三处口径一致。
+#[tauri::command(rename_all = "snake_case")]
+fn generate_passphrase(words: usize, separator: String) -> Result<String, String> {
+    let sep = separator.chars().next().unwrap_or('-');
+    vault_core::generate_passphrase(&vault_core::PhraseSpec { words, separator: sep }).map_err(err)
+}
+
 /// 浏览器插件请求保存新凭据时，用户在确认框里的答复。
 ///
 /// 这是唯一的落库开关：bridge 线程在等到 `true` 之前不会写库，
@@ -688,6 +713,10 @@ pub fn run() {
             // 而它们对「看得见的第一屏」没有任何贡献。
             schedule_late_init(app.handle().clone());
             schedule_force_reveal(app.handle().clone());
+            // 热键与「锁屏即锁」：起一个自己的消息线程，成本几毫秒，且要在窗口刚建好就注册，
+            // 否则用户在启动那几秒里按热键会没反应
+            #[cfg(windows)]
+            system_events::start(app.handle().clone(), None);
             // 自动同步：默认关闭（auto_minutes = 0），开了才按间隔搬密文
             sync::start_auto_sync(app.handle().clone());
             boot_trace::mark("自动同步启动 · setup 结束");
@@ -719,6 +748,11 @@ pub fn run() {
             set_close_to_tray,
             confirm_bridge_save,
             generate_password,
+            generate_passphrase,
+            #[cfg(windows)]
+            set_hotkey,
+            #[cfg(windows)]
+            hotkey_status,
             sync::sync_status,
             sync::sync_save_config,
             sync::sync_test,

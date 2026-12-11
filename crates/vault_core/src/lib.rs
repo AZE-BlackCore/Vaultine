@@ -13,13 +13,14 @@ pub mod totp;
 pub mod vault;
 
 pub use backup::BackupInfo;
-pub use generator::{generate, GenError, GenSpec};
+pub use generator::{generate, generate_passphrase, GenError, GenSpec, PhraseSpec};
 pub use import::{parse as parse_import, Outcome as ImportOutcome, Source as ImportSource};
 pub use match_url::{match_entries, match_entry, parse_site, MatchLevel, Site, SiteMatch};
 
 pub use model::{
     health_report, is_common_password, now_secs, password_bits, password_strength, Entry,
-    EntryPreview, HealthEntry, HealthIssue, HealthReport, Payload, Snapshot,
+    EntryPreview, HealthEntry, HealthIssue, HealthReport, PasswordHistory, Payload, Snapshot,
+    PASSWORD_HISTORY_MAX,
 };
 pub use secret::LockedKey;
 pub use vault::{read_header, read_header_bytes, Header, Vault, VaultError, VaultMeta, FORMAT_VERSION, MAGIC};

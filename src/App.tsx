@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isDesktop, isHelloError } from './api'
-import type { Entry, EntryPreview, GenOptions, HealthReport, HelloStatus, TotpCode, VaultMeta, VaultStatus } from './types'
+import type { Entry, EntryPreview, GenOptions, HealthReport, HelloStatus, PhraseOptions, TotpCode, VaultMeta, VaultStatus } from './types'
 import { copyToClipboard } from './format'
-import { readCloseToTray } from './prefs'
+import { readCloseToTray, readHotkey, writeHotkey } from './prefs'
 import LockScreen from './components/LockScreen'
 import Sidebar from './components/Sidebar'
 import Topbar from './components/Topbar'
@@ -296,6 +296,102 @@ export default function App() {
     void api.setCloseToTray(readCloseToTray())
   }, [])
 
+  /* 全局热键：启动时把上次用的键注册上。被别的软件占用是常见情况，
+     必须照实提示——否则用户按了没反应，会以为程序坏了。 */
+  useEffect(() => {
+    if (!isDesktop) return
+    let alive = true
+    api
+      .setHotkey(readHotkey())
+      .then((st) => {
+        if (alive && !st.registered) toast(`${st.message}（可在安全设置里换一个）`)
+      })
+      .catch((e) => {
+        if (alive) toast(`全局热键没注册上：${String(e)}`)
+      })
+    let unlisten: (() => void) | undefined
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<{ registered: boolean; message: string }>('vaultine://hotkey', (e) => {
+          if (!e.payload.registered) toast(e.payload.message)
+        }),
+      )
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      gone = true
+      unlisten?.()
+    }
+  }, [toast])
+
+  /* 热键唤出：窗口已由 Rust 侧顶到前台，这里只负责把焦点落到该落的地方——
+     锁着落在主密码框，解锁了就落在搜索框（这样「按键 → 打字 → 回车」一步到位）。 */
+  useEffect(() => {
+    if (!isDesktop) return
+    let unlisten: (() => void) | undefined
+    let gone = false
+    const sel = locked ? '.lock-card input' : '.search input'
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen('vaultine://summon', () => {
+          const el = document.querySelector<HTMLInputElement>(sel)
+          if (el) el.focus()
+          // 窗口刚被顶到前台时 WebView 可能还压在别的窗口后面，下一帧再补一次
+          else requestAnimationFrame(() => document.querySelector<HTMLInputElement>(sel)?.focus())
+        }),
+      )
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      unlisten?.()
+    }
+  }, [locked])
+
+  /* 锁屏 / 休眠导致的自动锁定：密钥已在 Rust 侧擦掉，这里清界面并说明原因 */
+  useEffect(() => {
+    if (!isDesktop) return
+    let unlisten: (() => void) | undefined
+    let gone = false
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<string>('vaultine://system-lock', (e) => {
+          resetAfterLock()
+          toast(
+            e.payload === 'suspend'
+              ? '系统进入休眠，保险库已自动锁定'
+              : e.payload === 'monitor-off'
+                ? '屏幕已关闭，保险库已自动锁定'
+                : '系统锁屏，保险库已自动锁定',
+          )
+        }),
+      )
+      .then((un) => {
+        if (gone) un()
+        else unlisten = un
+      })
+      .catch(() => {})
+    return () => {
+      gone = true
+      unlisten?.()
+    }
+  }, [resetAfterLock, toast])
+
+  /* 在设置里改热键：先写本地偏好再交给 Rust 注册，失败就把真状态回给界面 */
+  const applyHotkey = async (spec: string) => {
+    const st = await api.setHotkey(spec)
+    if (st.registered) writeHotkey(st.spec)
+    return st
+  }
+
   /* 浏览器插件请求保存凭据：只在用户点确认后才落库（Rust 侧在等这个答复） */
   useEffect(() => {
     if (!isDesktop) return
@@ -387,6 +483,7 @@ export default function App() {
       title: '',
       username: '',
       password: '',
+      password_history: [],
       url: '',
       tags: [],
       note: '',
@@ -474,6 +571,7 @@ export default function App() {
   }
 
   const genPassword = useCallback((opts: GenOptions) => api.generate(opts), [])
+  const genPhrase = useCallback((opts: PhraseOptions) => api.passphrase(opts), [])
 
   /** 更换主密码：旧密码在 Rust 侧比对，成功后文件已整体重加密，刷新头部版本号即可 */
   const changePassword = async (oldPassword: string, newPassword: string) => {
@@ -613,6 +711,7 @@ export default function App() {
           open={genOpen}
           onClose={() => setGenOpen(false)}
           generate={genPassword}
+          generatePhrase={genPhrase}
           onUse={(pwd) => {
             copy(pwd, '密码已复制，粘贴到条目即可')
             setDetail((d) => (d ? { ...d, password: pwd } : d))
@@ -633,6 +732,8 @@ export default function App() {
           hello={hello}
           onHelloEnable={helloEnable}
           onHelloDisable={helloDisable}
+          hotkey={readHotkey()}
+          onApplyHotkey={applyHotkey}
         />
       )}
 

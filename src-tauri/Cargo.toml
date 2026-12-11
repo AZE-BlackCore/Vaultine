@@ -1,6 +1,6 @@
 [package]
 name = "vaultine"
-version = "0.3.1"
+version = "0.4.0"
 description = "Vaultine · 本地优先的密码管理器"
 authors = ["AZE"]
 edition = "2021"
@@ -42,7 +42,19 @@ uuid = { version = "1", features = ["v4"] }
 
 # DPAPI：WebDAV 密码与 Hello 材料必须绑定当前 Windows 用户加密存放，不能明文落盘
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  # 全局热键：RegisterHotKey / UnregisterHotKey / MOD_*
+  "Win32_UI_Input_KeyboardAndMouse",
+  # 隐藏消息窗口：CreateWindowExW / 消息循环 / WM_HOTKEY / WM_WTSSESSION_CHANGE
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  # WTSRegisterSessionNotification：会话锁定事件
+  "Win32_System_RemoteDesktop",
+] }
 # Windows Hello：UserConsentVerifier 需要 WinRT。选 0.62 与 tauri 2.13 依赖树里的
 # windows 版本对齐，避免同一 crate 两个版本各编一遍（编译时间翻倍）。
 windows = { version = "0.62", features = [

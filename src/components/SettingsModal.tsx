@@ -4,7 +4,7 @@ import { relTime } from '../format'
 import { readCloseToTray, readHostIds, writeCloseToTray, writeHostIds } from '../prefs'
 import type { HostIds } from '../prefs'
 import { APP_BUILD, APP_BLURB, APP_NAME, APP_TAGLINE, APP_VERSION } from '../version'
-import type { BackupInfo, EntryPreview, HelloStatus, NativeHostStatus } from '../types'
+import type { BackupInfo, EntryPreview, HelloStatus, HotkeyStatus, NativeHostStatus } from '../types'
 
 interface Props {
   open: boolean
@@ -13,12 +13,15 @@ interface Props {
   hello: HelloStatus | null
   /** 关于区块里要显示库文件位置，空串表示还没拿到 */
   vaultPath: string
+  /** 当前生效的唤出热键（字符串，如 Ctrl+Shift+Space） */
+  hotkey: string
   onClose: () => void
   onSubmit: (oldPassword: string, newPassword: string) => Promise<void>
   listBackups: () => Promise<BackupInfo[]>
   onRestore: (name: string) => Promise<void>
   onHelloEnable: (password: string) => Promise<void>
   onHelloDisable: () => Promise<void>
+  onApplyHotkey: (spec: string) => Promise<HotkeyStatus>
 }
 
 const STRENGTH_TEXT = ['', '偏弱', '一般', '较强', '很强']
@@ -29,12 +32,14 @@ export default function SettingsModal({
   revision,
   hello,
   vaultPath,
+  hotkey,
   onClose,
   onSubmit,
   listBackups,
   onRestore,
   onHelloEnable,
   onHelloDisable,
+  onApplyHotkey,
 }: Props) {
   const [oldPwd, setOldPwd] = useState('')
   const [newPwd, setNewPwd] = useState('')
@@ -159,6 +164,31 @@ export default function SettingsModal({
     void api.setCloseToTray(next)
   }
 
+  /* 打开弹窗时把当前热键填进输入框；注册失败的那条原因要留在界面上，不能一闪而过 */
+  const [hotkeyDraft, setHotkeyDraft] = useState(hotkey)
+  const [hotkeyBusy, setHotkeyBusy] = useState(false)
+  const [hotkeyMsg, setHotkeyMsg] = useState<string | null>(null)
+  const [hotkeyOk, setHotkeyOk] = useState<boolean | null>(null)
+
+  const applyHotkey = async () => {
+    if (hotkeyBusy || hotkeyDraft.trim() === '') return
+    setHotkeyBusy(true)
+    setHotkeyMsg(null)
+    try {
+      const st = await onApplyHotkey(hotkeyDraft)
+      setHotkeyOk(st.registered)
+      setHotkeyMsg(st.message)
+      // 只有真的切成功才把输入框改成规范写法；失败时保留用户刚输的那个，
+      // 免得看起来「输了新键、框里却变成旧键」像是成功了
+      if (st.registered && !st.message.includes('失败') && st.spec) setHotkeyDraft(st.spec)
+    } catch (e) {
+      setHotkeyOk(false)
+      setHotkeyMsg((e as { message?: string })?.message ?? String(e))
+    } finally {
+      setHotkeyBusy(false)
+    }
+  }
+
   /* 每次打开都从空表单开始，别把上次输的半截密码留在内存里 */
   useEffect(() => {
     if (!open) return
@@ -171,6 +201,9 @@ export default function SettingsModal({
     setConfirmRestore(null)
     setHelloPwd('')
     setHelloErr(null)
+    setHotkeyDraft(hotkey)
+    setHotkeyMsg(null)
+    setHotkeyOk(null)
     setLoadingBackups(true)
     listBackups()
       .then(setBackups)
@@ -610,6 +643,68 @@ export default function SettingsModal({
 
         <div className="set-block set-block-sep">
           <div className="set-label">
+            <span>唤出与离开</span>
+            <span className="set-rev">{desktop ? '全局热键' : '仅桌面端'}</span>
+          </div>
+          <p className="set-hint">
+            按下热键就把窗口顶到前台：锁着时焦点落在主密码框，解锁后落在搜索框，
+            这样「按键 → 打字 → 回车」不用再去点任务栏。
+          </p>
+
+          <div className="set-row">
+            <span className="k">唤出热键</span>
+            <div className="pw-wrap">
+              <input
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                placeholder="例如 Ctrl+Alt+V"
+                value={hotkeyDraft}
+                disabled={!desktop || hotkeyBusy}
+                onChange={(e) => setHotkeyDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void applyHotkey()
+                }}
+              />
+            </div>
+          </div>
+
+          {hotkeyMsg && (
+            <div className={hotkeyOk === false ? 'set-error' : 'set-hint'} style={{ marginTop: 4 }}>
+              {hotkeyMsg}
+            </div>
+          )}
+
+          <div className="set-actions">
+            <button
+              className="lock-btn"
+              style={{ flex: 1, marginTop: 0 }}
+              disabled={!desktop || hotkeyBusy || hotkeyDraft.trim() === ''}
+              onClick={() => void applyHotkey()}
+            >
+              {hotkeyBusy ? '注册中…' : '应用热键'}
+            </button>
+          </div>
+
+          <p className="set-hint" style={{ marginTop: 4 }}>
+            写法：至少一个修饰键（Ctrl / Shift / Alt / Win）+ 一个键（A–Z、0–9、F1–F24、Space）。
+            这个组合被别的程序占用时，注册会失败并在这里说明，换一个再试即可。
+          </p>
+
+          <div className="set-row" style={{ marginTop: 8 }}>
+            <span className="k">锁屏 / 休眠自动锁定</span>
+            <span className="set-hint" style={{ flex: 1 }}>
+              <b>始终开启</b>
+            </span>
+          </div>
+          <p className="set-hint" style={{ marginTop: 2 }}>
+            按 Win+L、切换用户、合盖休眠时，Rust 侧立刻擦掉内存里的密钥，回来要用主密码重新解锁。
+            这条不提供开关：安全边界不该由「有没有打开某个选项」决定。
+          </p>
+        </div>
+
+        <div className="set-block set-block-sep">
+          <div className="set-label">
             <span>窗口行为</span>
             <span className="set-rev">托盘</span>
           </div>
@@ -625,7 +720,8 @@ export default function SettingsModal({
             </div>
           </div>
           <p className="set-hint" style={{ marginTop: 10 }}>
-            收进托盘时保险库<b>不会</b>自动锁定。离开座位请按顶栏的锁形按钮，或用托盘菜单里的「锁定保险库」。
+            收进托盘<b>不会</b>立刻锁定，但按 Win+L 锁屏、切换用户、合盖休眠都会自动锁（见上一块）。
+            只是离开座位、电脑还亮着时，按顶栏的锁形按钮或托盘菜单里的「锁定保险库」。
           </p>
         </div>
 

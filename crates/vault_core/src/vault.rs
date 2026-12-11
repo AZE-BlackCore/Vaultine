@@ -10,7 +10,10 @@
 //! ```
 //! 头部整体作为 AAD：任何字段被改（换 KDF 参数、换 salt、改 revision）都会导致解密失败。
 
-use crate::model::{health_report, now_secs, Entry, EntryPreview, HealthReport, Payload};
+use crate::model::{
+    health_report, now_secs, Entry, EntryPreview, HealthReport, PasswordHistory, Payload,
+    PASSWORD_HISTORY_MAX,
+};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -255,6 +258,18 @@ impl Vault {
                     entry.created_at = existing.created_at;
                     entry.updated_at = now;
                     entry.revision = existing.revision + 1;
+                    // 历史以库里那份为准：前端提交上来的 password_history 可能来自旧副本，
+                    // 也可能被手工改过，只有磁盘上解出来的这一份可信。
+                    let mut hist = std::mem::take(&mut existing.password_history);
+                    if !existing.password.is_empty() && existing.password != entry.password {
+                        hist.push(PasswordHistory { password: existing.password.clone(), changed_at: now });
+                        if hist.len() > PASSWORD_HISTORY_MAX {
+                            // 丢最旧的那条，其余保持时间顺序
+                            let overflow = hist.len() - PASSWORD_HISTORY_MAX;
+                            hist.drain(0..overflow);
+                        }
+                    }
+                    entry.password_history = hist;
                     *existing = entry.clone();
                 }
                 None => {
@@ -573,6 +588,51 @@ mod tests {
         let mut v = Vault::open(&path).unwrap();
         assert!(matches!(v.unlock("wrong"), Err(VaultError::WrongPassword)));
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn password_change_keeps_history_capped() {
+        let path = tmp_path("history");
+        let mut v = Vault::create(&path, "master-pass-1").unwrap();
+        let mut e = Entry::new("邮箱", "u", "old-0");
+        let id = v.upsert(e.clone()).unwrap();
+
+        // 连续改 7 次：只该留下最近 5 条旧口令，最旧的被丢掉
+        for i in 1..=7 {
+            e.id = id.clone();
+            e.password = format!("old-{i}");
+            v.upsert(e.clone()).unwrap();
+        }
+        let saved = v.get(&id).unwrap();
+        assert_eq!(saved.password, "old-7");
+        assert_eq!(saved.password_history.len(), PASSWORD_HISTORY_MAX);
+        let hist: Vec<&str> = saved.password_history.iter().map(|h| h.password.as_str()).collect();
+        assert_eq!(hist, vec!["old-2", "old-3", "old-4", "old-5", "old-6"], "按时间顺序、丢最旧的");
+
+        // 密码没变时不该往历史里塞重复值
+        let mut same = saved.clone();
+        same.note = "改个备注".into();
+        v.upsert(same).unwrap();
+        assert_eq!(v.get(&id).unwrap().password_history.len(), PASSWORD_HISTORY_MAX);
+
+        // 前端把历史清空后提交，也不能真的清掉库里的记录
+        let mut wiped = v.get(&id).unwrap().clone();
+        wiped.password_history.clear();
+        v.upsert(wiped).unwrap();
+        assert_eq!(v.get(&id).unwrap().password_history.len(), PASSWORD_HISTORY_MAX);
+
+        v.lock();
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn old_entry_without_history_still_loads() {
+        // 0.3.x 的库文件里没有 password_history 字段，必须照常读出来
+        let json = r#"{"id":"x","title":"旧条目","username":"u","password":"p",
+            "url":"","tags":[],"note":"","favorite":false,"created_at":1,"updated_at":1,"revision":1}"#;
+        let e: Entry = serde_json::from_str(json).unwrap();
+        assert!(e.password_history.is_empty());
+        assert_eq!(e.title, "旧条目");
     }
 
     #[test]

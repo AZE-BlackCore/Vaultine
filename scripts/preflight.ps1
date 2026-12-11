@@ -123,7 +123,8 @@ if ($SkipTests) {
     $env:CARGO_TARGET_DIR = "$root\build-test\target"
     Push-Location -LiteralPath "$root\src-tauri"
     try {
-        $testOut = & $cargo test -p vault_crypto -p vault_core -p vault_bridge -p vault_sync 2>&1
+        # vaultine 这一包也要跑：热键写法解析、锁屏窗口这些系统相关逻辑的单测在这里面
+        $testOut = & $cargo test -p vault_crypto -p vault_core -p vault_bridge -p vault_sync -p vaultine 2>&1
         $code = $LASTEXITCODE
         # 汇总形如 "test result: ok. 26 passed; 0 failed"
         $summary = ($testOut | Select-String 'test result:' | ForEach-Object { $_.Line.Trim() }) -join ' | '

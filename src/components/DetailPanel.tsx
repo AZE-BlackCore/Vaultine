@@ -19,6 +19,7 @@ const emptyEntry = (): Entry => ({
   title: '',
   username: '',
   password: '',
+  password_history: [],
   url: '',
   tags: [],
   note: '',
@@ -35,11 +36,16 @@ export default function DetailPanel(props: Props) {
   const [form, setForm] = useState<Entry>(entry ?? emptyEntry())
   const [reveal, setReveal] = useState(false)
   const [busy, setBusy] = useState(false)
+  /** 历史密码默认收起：它是「需要时能查」，不是「一打开就摆一排旧口令」 */
+  const [histOpen, setHistOpen] = useState(false)
+  const [showOld, setShowOld] = useState(false)
 
   useEffect(() => {
     setForm(entry ?? emptyEntry())
     setEditing(isNew)
     setReveal(false)
+    setHistOpen(false)
+    setShowOld(false)
   }, [entry, isNew])
 
   if (!entry && !isNew) return <aside className="detail" />
@@ -228,6 +234,44 @@ export default function DetailPanel(props: Props) {
           </>
         )}
       </div>
+
+      {!editing && (form.password_history?.length ?? 0) > 0 && (
+        <div className="d-section">
+          <div className="sec-label hist-head" onClick={() => setHistOpen((v) => !v)}>
+            <span>历史密码 · {form.password_history!.length} 条</span>
+            <span className="hist-caret">{histOpen ? '收起' : '展开'}</span>
+          </div>
+          {histOpen && (
+            <>
+              <p className="set-hint" style={{ marginTop: 2, marginBottom: 8 }}>
+                改密码时自动记下的旧口令，最多留 5 条。导出文件时不会带出去。
+              </p>
+              {form.password_history!.map((h, i) => (
+                <div className="hist-pwd-row" key={`${h.changed_at}-${i}`}>
+                  <span className="hist-time">{relTime(h.changed_at)}</span>
+                  <span className={`v mono ${showOld ? '' : 'masked'}`}>{showOld ? h.password : '••••••••'}</span>
+                  <button className="f-btn" title="显示 / 隐藏全部" onClick={() => setShowOld((v) => !v)}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                      <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z" />
+                      <circle cx="12" cy="12" r="2.4" />
+                    </svg>
+                  </button>
+                  <button
+                    className="f-btn"
+                    title="复制这条旧密码"
+                    onClick={() => onCopy(h.password, '旧密码已复制，60 秒后自动清除', true)}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                      <rect x="9" y="9" width="11" height="11" rx="2" />
+                      <path d="M5 15V6a2 2 0 0 1 2-2h8" />
+                    </svg>
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
 
       <div className="d-section">
         <div className="sec-label">备注</div>

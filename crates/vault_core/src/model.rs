@@ -11,6 +11,36 @@ fn default_revision() -> u32 {
     1
 }
 
+/// 条目级的旧密码记录：整库历史只能看到「上一版整个库」，看不到「这条之前用的什么」。
+///
+/// 上限 5 条，按时间从旧到新。只在本程序内部使用——导出 JSON 时会显式清空，
+/// 否则「导出但不带密码」这份文件反而把历史口令带了出去。
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+pub struct PasswordHistory {
+    pub password: String,
+    /// 这条旧密码被替换掉的时刻（秒）
+    pub changed_at: u64,
+}
+
+impl std::fmt::Debug for PasswordHistory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PasswordHistory")
+            .field("password", &"<已隐藏>")
+            .field("changed_at", &self.changed_at)
+            .finish()
+    }
+}
+
+impl Drop for PasswordHistory {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+        self.password.zeroize();
+    }
+}
+
+/// 条目级旧密码最多留几条。再长只会让「库被盗即历史一锅端」的损失扩大，收益为零。
+pub const PASSWORD_HISTORY_MAX: usize = 5;
+
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 pub struct Entry {
     pub id: String,
@@ -19,6 +49,9 @@ pub struct Entry {
     pub username: String,
     #[serde(default)]
     pub password: String,
+    /// 改密时自动追加的旧口令，最多 5 条。`serde(default)` 保证 0.3.x 的旧库照常能读。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub password_history: Vec<PasswordHistory>,
     #[serde(default)]
     pub url: String,
     /// 一个账号常对应多个入口（`github.com` 与 `gist.github.com`、`console.aws.amazon.com` 与
@@ -48,6 +81,7 @@ impl std::fmt::Debug for Entry {
             .field("title", &self.title)
             .field("username", &self.username)
             .field("password", &"<已隐藏>")
+            .field("password_history", &format!("{} 条（<已隐藏>）", self.password_history.len()))
             .field("url", &self.url)
             .field("urls", &self.urls)
             .field("tags", &self.tags)
@@ -71,6 +105,9 @@ impl Drop for Entry {
         if let Some(secret) = self.totp_secret.as_mut() {
             secret.zeroize();
         }
+        for h in self.password_history.iter_mut() {
+            h.password.zeroize();
+        }
     }
 }
 
@@ -82,6 +119,7 @@ impl Entry {
             title: title.into(),
             username: username.into(),
             password: password.into(),
+            password_history: Vec::new(),
             url: String::new(),
             urls: Vec::new(),
             tags: Vec::new(),
