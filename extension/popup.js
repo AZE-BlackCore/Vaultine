@@ -123,12 +123,20 @@ function collectFields() {
 }
 
 async function runInPage(func, args) {
-  const [res] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func,
-    args,
-  });
-  return res?.result;
+  // Chromium（MV3）：有 chrome.scripting
+  if (chrome.scripting?.executeScript) {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func,
+      args,
+    });
+    return res?.result;
+  }
+  // Firefox（MV2）：没有 scripting API，退到 tabs.executeScript 的代码注入。
+  // 把函数序列化成源码再调用，参数走 JSON——这些函数都是纯读 DOM，不带闭包状态。
+  const code = `(${func.toString()})(${JSON.stringify(args || [])})`;
+  const res = await chrome.tabs.executeScript(tab.id, { code });
+  return res?.[0];
 }
 
 /* ---------- 主流程 ---------- */

@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>Vaultine background</title></head>
+<body>
+<!-- Firefox 的 Manifest V2 没有 service worker，也不支持在 background.scripts 里用 import。
+     所以这里给一个极简页面，用 module 方式加载 background.js——
+     和 Chromium 那边共用同一份后台逻辑，不为一个浏览器 fork 一套代码。 -->
+<script type="module" src="background.js"></script>
+</body>
+</html>

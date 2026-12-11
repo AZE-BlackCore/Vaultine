@@ -258,6 +258,50 @@ Vaultine 浏览器插件 $extVer（Chromium / Manifest V3）
     $zip = Join-Path $releaseDir "Vaultine-Extension-$extVer.zip"
     New-ZipFromStage $extStage $zip
     Ok ("插件包：{0}  {1:N0} 字节" -f (Split-Path -Leaf $zip), (Get-Item -LiteralPath $zip).Length)
+
+    # ---- Firefox（Manifest V2）----
+    # 与 Chromium 共用同一份代码，只有清单不同：Firefox 没有 service worker / scripting API，
+    # 后台走 background.html + module，注入退到 tabs.executeScript。
+    $ffManifestSrc = Join-Path $extDir 'manifest.firefox.json'
+    if (-not (Test-Path -LiteralPath $ffManifestSrc)) { Fail "缺少 $ffManifestSrc（Firefox 清单）" }
+    $ffVer = (Get-Content -LiteralPath $ffManifestSrc -Raw | ConvertFrom-Json).version
+    if ($ffVer -ne $extVer) { Fail "manifest.firefox.json 版本 $ffVer 与 manifest.json $extVer 不一致" }
+
+    $ffStage = Join-Path $stage 'extension-firefox'
+    New-Item -ItemType Directory -Force -Path $ffStage | Out-Null
+    Copy-Item -Path (Join-Path $extStage '*') -Destination $ffStage -Recurse
+    Remove-Item -LiteralPath (Join-Path $ffStage 'manifest.json') -Force
+    Remove-Item -LiteralPath (Join-Path $ffStage 'manifest.firefox.json') -Force -ErrorAction SilentlyContinue
+    Copy-Item -LiteralPath $ffManifestSrc -Destination (Join-Path $ffStage 'manifest.json')
+
+    $ffReadme = @"
+Vaultine 浏览器插件 $extVer（Firefox / Manifest V2）
+
+安装（开发模式加载，未上架 AMO）：
+1. 把本压缩包解压到一个固定目录，之后不要删——Firefox 是按住那个目录加载的。
+2. 地址栏打开 about:debugging#/runtime/this-firefox，点「临时载入附加组件」，
+   选中解压目录里的 manifest.json。
+   临时载入在重启后消失；要长期使用见第 4 条。
+3. 注册 native host（Firefox 走 Mozilla 那一套注册位置，脚本会自动写）：
+
+   powershell -ExecutionPolicy Bypass -File native-host\install-native-host.ps1
+
+   Firefox 不需要扩展 ID，脚本默认放行 gecko id：vaultine@azeblackcore.local
+   （见 manifest.json 的 browser_specific_settings）。改了这个 id 才需要 -FirefoxId。
+   脚本默认去 %LOCALAPPDATA%\Vaultine\vaultine-bridge.exe 找桥程序；
+   绿色版用户请加 -BridgePath 指向解压目录里的 vaultine-bridge.exe。
+4. 长期使用：Firefox 的正式包需要签名，可先用 about:config 的
+   xpinstall.signatures.required=false（仅限 Firefox Developer Edition / ESR 等允许关闭签名校验的版本），
+   把解压目录压成 zip 后在 about:addons 里「从文件安装附加组件」。
+
+插件本身不存任何密码：每次填充都现问桌面端，桌面端没解锁就填不出来。
+
+卸载：先 about:addons 移除附加组件，再跑 native-host\uninstall-native-host.ps1。
+"@
+    Set-Content -LiteralPath (Join-Path $ffStage '安装说明.txt') -Value $ffReadme -Encoding utf8
+    $ffZip = Join-Path $releaseDir "Vaultine-Extension-Firefox-$extVer.zip"
+    New-ZipFromStage $ffStage $ffZip
+    Ok ("Firefox 插件包：{0}  {1:N0} 字节" -f (Split-Path -Leaf $ffZip), (Get-Item -LiteralPath $ffZip).Length)
     return $extVer
 }
 

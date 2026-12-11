@@ -14,6 +14,7 @@ Vaultine 把密码存在你机器上的**一个加密文件**里：不注册账�
 | `Vaultine-Desktop-<版本>-win-x64-setup.exe` | 安装版。装到 `%LOCALAPPDATA%\Vaultine`，**不需要管理员权限** |
 | `Vaultine-Desktop-<版本>-win-x64-portable.zip` | 绿色版。解压即用，两个 exe 必须放在同一目录 |
 | `Vaultine-Extension-<版本>.zip` | 浏览器插件（Chrome / Edge / Chromium），装法见第五节 |
+| `Vaultine-Extension-Firefox-<版本>.zip` | 同一插件的 Firefox 版（Manifest V2），装法见第五节末 |
 
 桌面端与插件的版本号是同一个：同一个发行版里的三个包属于同一套，不用去猜「哪个包配哪个版本」。
 
@@ -50,7 +51,7 @@ Get-FileHash .\Vaultine-Desktop-0.4.0-win-x64-setup.exe -Algorithm SHA256
 | 更换主密码 | 必须校验旧密码，换完旧密码立刻失效 |
 | 历史版本 | 每次保存前把上一版整份留档（最多 5 份），可**先预览某一版的条目**再决定是否退回 |
 | 导入 / 导出 | 导出 CSV / JSON，默认**不含密码**（含密码要手动开开关）；导入按内容判断格式：**Bitwarden（JSON / CSV）**、本程序导出的 JSON、通用中英文表头 CSV，按「标题 + 账号」判重 |
-| 浏览器填充 | Chromium 三兄弟可用：一键填充、存回新账号、注册页生成强密码，见第五节 |
+| 浏览器填充 | Chromium 三兄弟 + Firefox 可用：一键填充、存回新账号、注册页生成强密码，见第五节 |
 | WebDAV 同步 | 整份加密文件比对后上传 / 下载，冲突时让你选方向；可开定时自动同步，见第六节 |
 | 托盘常驻 | 关闭收进托盘；托盘菜单：显示窗口 / 锁定保险库 / 退出 |
 
@@ -69,7 +70,7 @@ Get-FileHash .\Vaultine-Desktop-0.4.0-win-x64-setup.exe -Algorithm SHA256
 
 ## 五、浏览器插件
 
-支持 Chrome、Edge、Chromium。插件自己**不存任何凭据**：密码只在「你点了一下 + 域名匹配 + 保险库已解锁」
+支持 Chrome、Edge、Chromium，以及 Firefox（见本节末）。插件自己**不存任何凭据**：密码只在「你点了一下 + 域名匹配 + 保险库已解锁」
 三个条件同时成立时才从桌面端出来。
 
 **安装分两步**：
@@ -109,6 +110,19 @@ Get-FileHash .\Vaultine-Desktop-0.4.0-win-x64-setup.exe -Algorithm SHA256
 
 域名匹配按 Public Suffix List 算 eTLD+1，不是字符串包含：`https://github.com.evil.com` 匹配不到 `github.com` 的条目。
 `http` 页面允许填充但会标红提示未加密；`file:`、`data:`、扩展页一律不匹配。
+
+### Firefox 版
+
+`Vaultine-Extension-Firefox-<版本>.zip` 是同一份代码配一份 Firefox 清单（Manifest V2）：
+
+1. 解压到固定目录，`about:debugging#/runtime/this-firefox` → 「临时载入附加组件」→ 选目录里的 `manifest.json`。
+2. 桌面端 → **安全设置 → 浏览器插件** 里没有 Firefox 那一行（Firefox 不按扩展 ID 鉴权），
+   改用插件包里的 `native-host\install-native-host.ps1`，它会额外写一份
+   `allowed_extensions: ["vaultine@azeblackcore.local"]` 的清单到 Mozilla 的注册位置。
+3. Firefox 不认 Chromium 那份 `allowed_origins` 清单，两份分别注册、互不影响；Chromium 那边照旧。
+
+差异只在于 API 形状：Firefox 没有 service worker 与 `chrome.scripting`，后台走 `background.html` + module，
+页内读取退到 `tabs.executeScript`；凭据流转、填充判定、自动填充开关的语义与 Chromium 完全一致。
 
 ## 六、WebDAV 同步
 
@@ -167,8 +181,8 @@ Get-FileHash .\Vaultine-Desktop-0.4.0-win-x64-setup.exe -Algorithm SHA256
 5. 历史版本只保留最近 5 份；预览只显示每份备份的标题与账号（密码不解出来）。改主密码时会把 `history\`
    里还在旧盐上的备份就地重加密一遍，所以**改密之后旧备份照样能预览、能回滚**；只有那次重加密中途失败的个别
    备份会留下「该版本用旧主密码加密」的提示。
-6. 只支持 Chromium 系浏览器（Chrome / Edge / Chromium），没有 Firefox 版本，也没有 `.crx`/商店包——
-   插件包需要手动「加载已解压的扩展程序」。
+6. 浏览器插件以「加载已解压的扩展程序」为主：Chromium 系有固定 ID 与 `.crx` 之外的安装方式，
+   Firefox 版是临时载入（重启失效），要长期用得先处理签名校验；没有商店包。
 7. 扩展 ID 已固定在插件包里（`idpikjolgodadenagichknphpbffkkhp`），重新加载目录不再变化；但**每个浏览器仍要各自
    注册一次**，且注册项写在当前用户的注册表里——换 Windows 账户、换 profile、换机器都要重新注册。
    Brave / Vivaldi 等其它 Chromium 分支不在界面里，需自己往它的 `NativeMessagingHosts` 下写登记项。
