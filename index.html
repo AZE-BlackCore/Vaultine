@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <title>Vaultine · 本地优先密码管理器</title>
+    <script>
+      /* 主题必须比样式表更早落地：晚一步就会先按深色画一帧启动画面，选护眼的人每次开窗都先闪一下黑。 */
+      try {
+        if (localStorage.getItem('vaultine.theme') === 'eye') {
+          document.documentElement.dataset.theme = 'eye';
+          document.documentElement.style.colorScheme = 'light';
+        }
+      } catch (e) {}
+    </script>
     <style>
       /* 首帧底噪：这段样式内联在 HTML 里，解析到就生效，不必等 styles.css 与 React。
          没有它的时候，WebView2 会先按默认白底铺一帧，再把深色主题盖上去，看起来就是白闪。
@@ -16,6 +25,8 @@
         color-scheme: dark;
         overflow: hidden;
       }
+      html[data-theme="eye"] { color-scheme: light; }
+      html[data-theme="eye"], html[data-theme="eye"] body { background: #f2ede3; }
       #boot {
         position: fixed;
         inset: 0;
@@ -36,6 +47,21 @@
         user-select: none;
       }
       #boot.gone { opacity: 0; pointer-events: none; }
+      html[data-theme="eye"] #boot {
+        background:
+          radial-gradient(900px 600px at 12% 0%, rgba(79, 125, 98, 0.10), transparent 60%),
+          radial-gradient(700px 500px at 95% 100%, rgba(141, 154, 95, 0.09), transparent 55%),
+          #f2ede3;
+      }
+      html[data-theme="eye"] #boot .name { color: #3a473f; }
+      html[data-theme="eye"] #boot .mark {
+        background: linear-gradient(160deg, #6f9478, #8d9a5f);
+        box-shadow: 0 12px 32px rgba(79, 125, 98, 0.24);
+      }
+      html[data-theme="eye"] #boot .bar { background: rgba(58, 71, 63, 0.12); }
+      html[data-theme="eye"] #boot .bar i {
+        background: linear-gradient(90deg, transparent, #466e54, transparent);
+      }
       #boot .mark {
         width: 56px;
         height: 56px;

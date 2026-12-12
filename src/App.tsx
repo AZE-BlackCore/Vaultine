@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isDesktop, isHelloError } from './api'
 import type { Entry, EntryPreview, GenOptions, HealthReport, HelloStatus, PhraseOptions, TotpCode, VaultMeta, VaultStatus } from './types'
 import { copyToClipboard } from './format'
-import { readCloseToTray, readHotkey, writeHotkey } from './prefs'
+import { readCloseToTray, readHotkey, readTheme, writeHotkey, writeTheme } from './prefs'
+import type { ThemeId } from './prefs'
 import LockScreen from './components/LockScreen'
 import Sidebar from './components/Sidebar'
 import Topbar from './components/Topbar'
@@ -10,6 +11,7 @@ import EntryList from './components/EntryList'
 import DetailPanel from './components/DetailPanel'
 import HealthView from './components/HealthView'
 import SyncView from './components/SyncView'
+import AboutView from './components/AboutView'
 import GenModal from './components/GenModal'
 import SettingsModal from './components/SettingsModal'
 import PortabilityModal from './components/PortabilityModal'
@@ -17,7 +19,7 @@ import BridgeSaveModal from './components/BridgeSaveModal'
 import type { BridgeSaveRequest } from './components/BridgeSaveModal'
 import WindowControls from './components/WindowControls'
 
-type View = 'vault' | 'health' | 'sync'
+type View = 'vault' | 'health' | 'sync' | 'about'
 
 export default function App() {
   const [status, setStatus] = useState<VaultStatus | null>(null)
@@ -45,6 +47,7 @@ export default function App() {
   const [bridgeSave, setBridgeSave] = useState<BridgeSaveRequest | null>(null)
   const [toastMsg, setToastMsg] = useState('')
   const [hello, setHello] = useState<HelloStatus | null>(null)
+  const [theme, setTheme] = useState<ThemeId>(readTheme)
 
   const toastTimer = useRef<number | null>(null)
   const toast = useCallback((msg: string) => {
@@ -561,9 +564,10 @@ export default function App() {
     if (tag && !tagBuckets.some((t) => t.name === tag)) setTag(null)
   }, [tag, tagBuckets])
 
-  const onNav = (nav: 'all' | 'fav' | 'health' | 'sync') => {
+  const onNav = (nav: 'all' | 'fav' | 'health' | 'sync' | 'about') => {
     if (nav === 'health') return setView('health')
     if (nav === 'sync') return setView('sync')
+    if (nav === 'about') return setView('about')
     setView('vault')
     setFilter(nav === 'fav' ? 'fav' : 'all')
     setTag(null)
@@ -588,6 +592,14 @@ export default function App() {
     } else {
       toast('主密码已更换 · 旧密码即刻失效')
     }
+  }
+
+  /** 顶栏一键换主题：主题是即时偏好，不需要打开设置也能切换 */
+  const toggleTheme = () => {
+    const next: ThemeId = theme === 'eye' ? 'dark' : 'eye'
+    setTheme(next)
+    writeTheme(next)
+    toast(next === 'eye' ? '已切换到护眼主题' : '已切换到深色主题')
   }
 
   const listBackups = useCallback(() => api.listBackups(), [])
@@ -667,6 +679,8 @@ export default function App() {
               void refreshHello()
             }}
             onPortability={() => setPortabilityOpen(true)}
+            theme={theme}
+            onToggleTheme={toggleTheme}
             desktop={isDesktop}
           />
 
@@ -702,6 +716,10 @@ export default function App() {
           )}
 
           {view === 'sync' && <SyncView onToast={toast} />}
+
+          {view === 'about' && (
+            <AboutView status={status} meta={meta} desktop={isDesktop} onToast={toast} />
+          )}
         </main>
       </div>
       )}

@@ -5,6 +5,40 @@
  * localStorage 是明文文件，密码管理器不该把任何秘密写进去。
  */
 
+/**
+ * 界面主题。
+ *
+ * 只存「深色 / 护眼」这一个枚举，不存具体色值：配色始终跟着 CSS 走，
+ * 以后调整护眼配色时，用户不需要重新选一次。
+ */
+export type ThemeId = 'dark' | 'eye'
+
+const THEME_KEY = 'vaultine.theme'
+
+export function readTheme(): ThemeId {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'eye' ? 'eye' : 'dark'
+  } catch {
+    return 'dark'
+  }
+}
+
+/** 把主题挂到 <html> 上，同时告诉 WebView 该用浅色还是深色滚动条/控件。 */
+export function applyTheme(theme: ThemeId): void {
+  const root = document.documentElement
+  root.dataset.theme = theme
+  root.style.colorScheme = theme === 'eye' ? 'light' : 'dark'
+}
+
+export function writeTheme(theme: ThemeId): void {
+  try {
+    localStorage.setItem(THEME_KEY, theme)
+  } catch {
+    /* 存不下就只在本次会话生效 */
+  }
+  applyTheme(theme)
+}
+
 /** 关闭窗口时收进托盘（'1'）还是直接退出（'0'）。Rust 侧默认收起。 */
 const CLOSE_TO_TRAY_KEY = 'vaultine.close-to-tray'
 

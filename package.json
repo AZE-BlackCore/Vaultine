@@ -1,7 +1,7 @@
 {
   "name": "vaultine",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "description": "Vaultine · 本地优先的密码管理器（Tauri + React）",
   "scripts": {

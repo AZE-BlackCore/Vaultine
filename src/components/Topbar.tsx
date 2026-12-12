@@ -5,10 +5,24 @@ interface Props {
   onGen: () => void
   onSettings: () => void
   onPortability: () => void
+  theme: 'dark' | 'eye'
+  onToggleTheme: () => void
   desktop: boolean
 }
 
-export default function Topbar({ query, onQuery, onNew, onGen, onSettings, onPortability, desktop }: Props) {
+export default function Topbar({
+  query,
+  onQuery,
+  onNew,
+  onGen,
+  onSettings,
+  onPortability,
+  theme,
+  onToggleTheme,
+  desktop,
+}: Props) {
+  const eye = theme === 'eye'
+  const themeTitle = eye ? '当前护眼主题 · 点击切换到深色' : '当前深色主题 · 点击切换到护眼'
   return (
     <div className="topbar">
       <div className="search">
@@ -30,6 +44,25 @@ export default function Topbar({ query, onQuery, onNew, onGen, onSettings, onPor
             <path d="m4 20 3-1 11-11a2.8 2.8 0 0 0-4-4L3 15l-1 3 2 2z" />
             <path d="m14 6 4 4" />
           </svg>
+        </div>
+        <div
+          className={`icon-btn theme-btn ${theme}`}
+          onClick={onToggleTheme}
+          title={themeTitle}
+          role="button"
+          aria-label={themeTitle}
+          aria-pressed={eye}
+        >
+          {eye ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 10.7 20.5a8.5 8.5 0 0 0 9.8-6.3z" />
+            </svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+            </svg>
+          )}
         </div>
         <div className="icon-btn" onClick={onSettings} title="安全设置 · 更换主密码">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

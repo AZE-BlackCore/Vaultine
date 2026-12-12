@@ -1,5 +1,5 @@
 interface Props {
-  view: 'vault' | 'health' | 'sync'
+  view: 'vault' | 'health' | 'sync' | 'about'
   filter: 'all' | 'fav'
   tag: string | null
   counts: { all: number; fav: number; score: number }
@@ -8,7 +8,7 @@ interface Props {
   vaultName: string
   vaultPath: string
   lastSync: string
-  onNav: (nav: 'all' | 'fav' | 'health' | 'sync') => void
+  onNav: (nav: 'all' | 'fav' | 'health' | 'sync' | 'about') => void
   onTag: (tag: string | null) => void
   onLock: () => void
 }
@@ -26,9 +26,10 @@ export default function Sidebar({
   onTag,
   onLock,
 }: Props) {
-  const activeOf = (key: 'all' | 'fav' | 'health' | 'sync') => {
+  const activeOf = (key: 'all' | 'fav' | 'health' | 'sync' | 'about') => {
     if (key === 'health') return view === 'health'
     if (key === 'sync') return view === 'sync'
+    if (key === 'about') return view === 'about'
     return view === 'vault' && filter === key
   }
 
@@ -80,6 +81,13 @@ export default function Sidebar({
             </svg>
             <span>同步</span>
             <span className="count">1</span>
+          </div>
+          <div className={`nav-item ${activeOf('about') ? 'active' : ''}`} onClick={() => onNav('about')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 16v-4M12 8h.01" />
+            </svg>
+            <span>关于</span>
           </div>
         </div>
       </div>

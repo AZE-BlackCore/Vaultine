@@ -1,7 +1,11 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { applyTheme, readTheme } from './prefs'
 import './styles.css'
+
+/** 首帧前先按偏好挂主题；index.html 里的内联脚本已经挡过第一帧，这里负责兜底和统一。 */
+applyTheme(readTheme())
 
 const desktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
