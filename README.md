@@ -19,6 +19,8 @@ Vaultine 把密码存在你机器上的**一个加密文件**里：不注册账�
 
 桌面端与插件的版本号是同一个：同一个发行版里的四个包属于同一套，不用去猜「哪个包配哪个版本」。
 
+当前版本正式发布页：[Vaultine 0.5.1 · 护眼主题与一键切换](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.5.1)。
+
 每个发行版都附 `SHA256SUMS.txt`，下载后可以核对：
 
 ```powershell

@@ -35,6 +35,24 @@
   SHA-256 `AF7A83465AD00BC239C43632516C86191645B31C5731BC57EEF4F485B09D5853`。
   绿色版与两份插件包的哈希见 `release/SHA256SUMS.txt`。
 
+### v0.5.1 发布记录
+
+| 项 | 值 |
+|---|---|
+| tag | `v0.5.1`（annotated）→ `7815d51` |
+| 提交 | `7815d51`（0.5.1 代码、文档与版本号） |
+| Release | [Vaultine 0.5.1 · 护眼主题与一键切换](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.5.1)，附件 5 个：setup / portable / Chromium 扩展 / Firefox 扩展 / `SHA256SUMS.txt` |
+| 远端 | `main` 与 `v0.5.1` 单一 tag，无残留特性分支 |
+| 安装包 | `AF7A83465AD00BC239C43632516C86191645B31C5731BC57EEF4F485B09D5853`（1,975,253 字节） |
+| 绿色版 | `3D0B05021D79C105688DE66FAEA9EB3E3CF8683AD4AEBECCDEBA6614F6D2F20D`（3,125,989 字节） |
+| Chromium 扩展 | `6BE57C7FB3DB913AAC538426C8D1752EFAE11B78D63BD2BF5C514ED643D05EFF`（28,305 字节） |
+| Firefox 扩展 | `063276FE745560460AF1CCD5E475A611E5D16DCF618F02831A81E036F326F39E`（27,578 字节） |
+| 回下载核对 | 五件经 Release 附件 API 重新下载，字节数与 SHA-256 逐一对上 |
+
+发布后补写本段，因此仓库里的 `CHANGELOG.md` 比 0.5.1 绿色版包内那份多这一节，
+`README.md` 也多一行 Release 链接。五份附件与其 `SHA256SUMS.txt` 仍是同一批产物，**没有重传**；
+核对以发布页附件与随附哈希为准。
+
 ---
 
 ## v0.5.0 · 2026-12-11
