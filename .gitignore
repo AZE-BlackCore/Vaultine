@@ -20,6 +20,7 @@ release/history/*
 # Tauri 生成物
 src-tauri/gen/schemas/
 src-tauri/target/
+/target/
 *.vault
 *.vault.tmp
 
