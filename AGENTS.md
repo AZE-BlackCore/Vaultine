@@ -10,8 +10,8 @@ Vaultine 是本地优先密码管理器：保险库是一个加密 `.vault` 文�
 
 | 分支 | 定位 | 当前基线 |
 |---|---|---|
-| `main` | Windows 正式发布分支 | `0.5.1`，HEAD `d2c4a06`，tag `v0.5.1` → `7815d51` |
-| `feature/harmonyos-pc` | 鸿蒙 PC（2in1）独立演进分支 | HEAD `0ce3341`，已推送到 `origin/feature/harmonyos-pc` |
+| `main` | Windows 正式发布分支 | `0.5.1`；HEAD 以 `git log` 为准，发布基线 `d2c4a06`，tag `v0.5.1` → `7815d51` |
+| `feature/harmonyos-pc` | 鸿蒙 PC（2in1）独立演进分支 | 已推送到 `origin/feature/harmonyos-pc`；HEAD 以 `git log` 为准 |
 
 硬约束：
 
@@ -89,7 +89,38 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-harmonyos.ps1
 - `feature/harmonyos-pc`：最高优先级是 P1，把 `vault_core` / `vault_crypto` 交叉编译为 OHOS `.so` 并通过 ohos-rs/NAPI 接入；在完成前，HAP 仍是演示模式。
 - P3 真机语义、P5 签名 APP 可以与 P1 并行准备；P4 等浏览器 `5.1.10.300+` 或真实设备再复测；P6/P7 放在核心稳定之后。
 
-## 七、完成定义
+## 七、Agent 提交署名（v1.3.0 统一身份）
+
+自 2026-12-14 起，本仓库所有由 Agent 产生或代提交的 `git commit`（含 `amend`、`cherry-pick`、`rebase`、`merge` 生成的新提交）必须遵守 `00-规范\AGENT_COMMIT_SIGNATURE_RULES.md` **v1.3.0**：
+
+- `author` 与 `committer` 必须完全相同，统一为 `AZE-BlackCore <embeddedhw-lab@foxmail.com>`。
+- 身份中不得出现 Agent 应用名、模型名、厂商名（如 `Doubao (...)`），也不得混入会话 ID、时间戳等易变信息。
+- 提交正文末尾只保留一条 `Signed-off-by: AZE-BlackCore <embeddedhw-lab@foxmail.com>`，由 `git commit -s` 自动生成。
+- 直接使用仓库/全局 `user.name` / `user.email`；身份不符时用 `git -c` 在本次命令内临时对齐，禁止改写 `.git/config` 或全局配置。
+- v1.2.0 的三方署名与 `GIT_AUTHOR_*` / `GIT_COMMITTER_*` 分流写法已废止；新提交不再按应用名 / 模型名区分 Agent。
+- 本规则不追溯 v1.1.0 / v1.2.0 存量提交；已推送历史不得擅自重写，除非用户本轮明确要求。
+
+标准提交模板：
+
+```powershell
+$n = (git config --get user.name).Trim()
+$e = (git config --get user.email).Trim()
+if ($n -ne 'AZE-BlackCore' -or $e -ne 'embeddedhw-lab@foxmail.com') {
+    throw "身份不符：$n <$e>；先用 git -c 临时对齐。"
+}
+
+git commit -s -m '<type>(<scope>): <subject>'
+```
+
+提交后必须核对：
+
+```powershell
+git log -1 --format='A: %an <%ae>%nC: %cn <%ce>%nB'
+```
+
+合格标准：`A:` 与 `C:` 完全相同，均为 `AZE-BlackCore <embeddedhw-lab@foxmail.com>`；正文只有一条 `Signed-off-by: AZE-BlackCore <embeddedhw-lab@foxmail.com>`；`git config --get user.name` / `user.email` 未被改动。
+
+## 八、完成定义
 
 Windows 功能：
 
