@@ -3,7 +3,7 @@
   <p><strong>密码只存在你机器上的一个加密文件里——不注册账号、不上传云端。</strong></p>
   <p>
     <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.5.1-2563eb?style=flat-square" alt="Version 0.5.1" /></a>
-    <img src="https://img.shields.io/badge/license-%E5%BE%85%E7%A1%AE%E8%AE%A4-f59e0b?style=flat-square" alt="License 待确认" />
+    <img src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" alt="License: MIT" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/Rust-1-000000?style=flat-square" alt="Rust" />
@@ -157,4 +157,4 @@ Get-FileHash .\Vaultine-Desktop-0.5.1-win-x64-setup.exe -Algorithm SHA256   # �
 
 ## 许可证
 
-许可证待确认（仓库尚未包含 `LICENSE` 文件）。
+本项目采用 [MIT 许可证](LICENSE) 开源。
