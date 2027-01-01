@@ -9,13 +9,26 @@
 
 ## [Unreleased]
 
+（暂无）
+
+## v0.6.0 · 2027-01-01
+
+`MINOR`：新增 Git 仓库同步（GitCode）功能，不改保险库格式、WebDAV 同步语义与加密参数。
+
 ### 新增
 
 - **Git 仓库同步（GitCode）**：同步页新增「WebDAV / 坚果云」「Git 仓库（GitCode）」两个页签；Git 仓库模式把加密后的 `.vault` 作为一个文件提交到 HTTPS Git 仓库（如 GitCode 私有仓库），提交历史即版本历史，可加载并恢复任意一版（恢复会生成一个新提交，不改写历史）。访问令牌经 Windows DPAPI 保存、仅在调用 `git` 联网时临时注入请求头，不写入 `.git/config`；仓库地址只接受不带凭据的 HTTPS 地址。需要本机安装 Git for Windows，初版只支持手动同步，不自动合并条目。详见 [`docs/20270101-Git仓库同步方案.md`](docs/20270101-Git仓库同步方案.md)。
 
-### Documentation
+### 文档
 
 - README 按开源项目格式重构：新增居中页头、版本徽章、目录、特性概览、界面预览、快速开始、使用指南、安全与隐私、已知限制、文档索引与参与贡献；版本更新记录统一由本文件维护。
+
+### 验证与打包
+
+- `preflight.ps1` 全量门禁通过（清空 `build-test\target` 后全量重编）：版本号 `0.6.0` 一致（`package.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / 扩展 manifest / 工作区 `Cargo.toml`）、`tsc --noEmit`、`vite build`、`build-test` 下 **150 个 Rust 单测全过**（`vault_crypto` 6 / `vault_core` 91 / `vault_bridge` 6 / `vault_sync` 31 / `vaultine` 16）、release 编译零告警、cargo-audit 无已知漏洞（`chrono 0.4.45` 与 `field-offset 0.3.6` 的告警不在 Windows 产物依赖图内）、`npm audit` 生产依赖 0 漏洞；exe 未签名仅告警。
+- 安装器静默安装 / 卸载实测（为不干扰本机正在运行的 0.5.1，安装到独立测试目录 `E:\AZEApps\Vaultine-060-test`）：安装退出码 0，`vaultine.exe`（5,343,232 字节，FileVersion / ProductVersion `0.6.0`）与 `vaultine-bridge.exe`（432,128 字节，`0.6.0.0`）齐全，卸载注册项与开始菜单 / 桌面快捷方式指向正确；静默卸载后测试目录、卸载注册项、快捷方式、三处 Chromium native host 注册、native-host manifest 与 `bridge.token` 全部清空（`HKCU\Software\AZE\Vaultine` 的上次安装目录值按 Tauri 模板保留，不影响使用）；`personal.vault` 与 `hello.secret` 在安装 / 卸载前后 SHA-256 完全一致。测试后已把注册项、快捷方式、native host 与 token 原样还原，未改动本机 0.5.1 安装与运行中进程。详见 [`docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md)。
+- 本地 NSIS 安装包：`Vaultine-Desktop-0.6.0-win-x64-setup.exe`，2,009,743 字节，SHA-256 `6C7147E359CC88BB0A06A1D36C928DA0764EBEE5023446BC45D00DDD6A476363`；绿色版、Chromium 扩展（28,319 字节，`2EE98886EF1E472773C5851CB7DE905F60F12203554125541A1C5B291DA186A0`）与 Firefox 扩展（27,590 字节，`7FE4994D6A0C8F384604376D6E063200DFA5BC5949CDB4C7851F0BE5FB589872`）的哈希见 `release/SHA256SUMS.txt`。
+- 发布状态：仅完成本地版本号、文档、打包与实测；**未推送、未打 `v0.6.0` tag、未创建 Release**，等待用户当轮显式指令。
 
 ## v0.5.1 · 2026-12-12
 

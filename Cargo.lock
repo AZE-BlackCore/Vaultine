@@ -4100,7 +4100,7 @@ dependencies = [
 
 [[package]]
 name = "vault_bridge"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "embed-resource",
  "interprocess",
@@ -4110,7 +4110,7 @@ dependencies = [
 
 [[package]]
 name = "vault_core"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "hmac",
@@ -4127,7 +4127,7 @@ dependencies = [
 
 [[package]]
 name = "vault_crypto"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -4139,7 +4139,7 @@ dependencies = [
 
 [[package]]
 name = "vault_sync"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "base64 0.22.1",
  "native-tls",
@@ -4154,7 +4154,7 @@ dependencies = [
 
 [[package]]
 name = "vaultine"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "interprocess",
  "serde",
