@@ -100,7 +100,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 ### 2. 安装浏览器插件
 
 1. 从扩展商店（Edge Add-ons / Chrome Web Store）安装时：安装后打开 `edge://extensions`（Chrome 为 `chrome://extensions`）查看扩展卡片上分配的扩展 ID。当前尚未上架，请使用下面的解压加载方式。
-2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.6.0-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.6.0.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store，不含 native host 注册脚本，本地解压加载请用 `Vaultine-Extension-0.6.0-unpacked.zip`。
+2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.6.0-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.6.0.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store：不含 native host 注册脚本，并在打包时剥离了 manifest 的 `key` 字段（Edge Add-ons 校验不允许 manifest 含 `key`）；本地解压加载请用 `Vaultine-Extension-0.6.0-unpacked.zip`（保留 `key`，本地扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`）。
 3. 打开桌面端 **安全设置 → 浏览器插件**，填入扩展 ID 并点「注册到浏览器」，重启浏览器生效。每个浏览器 profile 各登记一次；桌面端最多同时放行 3 个 ID（Chrome、Edge 与商店版并用时按各自卡片上的 ID 填写）。
 4. Firefox 版解压后在 `about:debugging#/runtime/this-firefox` 临时载入，并按插件包内 `native-host\install-native-host.ps1` 注册。
 
