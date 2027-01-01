@@ -25,7 +25,8 @@
 
 ### 变更
 
-- **版本号统一升到 0.6.1**：`package.json` / `package-lock.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / workspace `Cargo.toml` / `Cargo.lock` / `extension/manifest.json` 全部对齐，桌面端与插件继续同号发行。
+- **版本号统一升到 0.6.1**：`package.json` / `package-lock.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / workspace `Cargo.toml` / `Cargo.lock` / `extension/manifest.json` / `extension/manifest.firefox.json` 全部对齐，桌面端与插件继续同号发行。
+- **`preflight.ps1` 增加 Firefox 清单版本校验**：`extension/manifest.firefox.json` 原先只在 `pack.ps1` 打包时才校验，0.6.1 首次发版因此出现「测试全绿、打包失败」；现在测试阶段就会拦住版本漂移。
 - **`main` 不再跑 `ci.yml`**：`main` 的测试、打包与发版统一由 `release.yml` 负责，同一提交不会重复跑两遍流水线。
 
 ### 文档
