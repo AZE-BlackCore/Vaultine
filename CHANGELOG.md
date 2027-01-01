@@ -36,7 +36,22 @@
 - 安装器静默安装 / 卸载实测（为不干扰本机正在运行的 0.5.1，安装到独立测试目录 `E:\AZEApps\Vaultine-060-test`）：安装退出码 0，`vaultine.exe`（5,343,232 字节，FileVersion / ProductVersion `0.6.0`）与 `vaultine-bridge.exe`（432,128 字节，`0.6.0.0`）齐全，卸载注册项与开始菜单 / 桌面快捷方式指向正确；静默卸载后测试目录、卸载注册项、快捷方式、三处 Chromium native host 注册、native-host manifest 与 `bridge.token` 全部清空（`HKCU\Software\AZE\Vaultine` 的上次安装目录值按 Tauri 模板保留，不影响使用）；`personal.vault` 与 `hello.secret` 在安装 / 卸载前后 SHA-256 完全一致。测试后已把注册项、快捷方式、native host 与 token 原样还原，未改动本机 0.5.1 安装与运行中进程。详见 [`docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md)。
 - 扩展包按 Edge 扩展商店发布教程复查：`node scripts/autofill-selftest.mjs` 全部通过、`node scripts/extension-id.mjs` 仍输出 `idpikjolgodadenagichknphpbffkkhp`；商店提交包解压后 11 个文件与白名单完全一致、无 BOM、4 个 JS 通过 `node --check`、`7z t` 完整；商店包 `manifest.json` 已无 `key` 与 `update_url`（原 manifest 仅解压加载版保留 `key`）；manifest 为 MV3、权限仅 `nativeMessaging` / `scripting` / `storage`，代码无内联脚本、远程 URL、`eval` 或网络请求。
 - 本地 NSIS 安装包：`Vaultine-Desktop-0.6.0-win-x64-setup.exe`，2,009,743 字节，SHA-256 `6C7147E359CC88BB0A06A1D36C928DA0764EBEE5023446BC45D00DDD6A476363`；Chromium 扩展商店提交包 22,188 字节（SHA-256 `83A2E9A14A3518BD10E730E3D1E73DEA1695C83D1C6D81979A38B13349F3B537`）、解压加载版 27,523 字节（`D743A977FBDC70B4EB34DEA8BE53A382B24B44DC91C7EA44C2A5F25D9A11DCC4`）、Firefox 扩展 27,663 字节（`0DE4FFF08A5E8EF51A2CF173966C13274C531681E0B15BCDD4EDA7627CFADA7B`）；绿色版与其余资产的哈希见 `release/SHA256SUMS.txt`。
-- 发布状态：仅完成本地版本号、文档、打包与实测；**未推送、未打 `v0.6.0` tag、未创建 Release**，等待用户当轮显式指令。
+### v0.6.0 发布记录
+
+| 项 | 值 |
+|---|---|
+| tag | `v0.6.0`（annotated）→ `9ce7a6f` |
+| 提交 | `9ce7a6f`（0.6.0 代码、文档与版本号合并提交） |
+| Release | [Vaultine 0.6.0 · Git 仓库同步（GitCode）](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0)，附件 6 个：setup / portable / Chromium 商店提交包 / Chromium 解压加载版 / Firefox 扩展 / `SHA256SUMS.txt` |
+| 远端 | `main`（`9ce7a6f`）与 `dev`（`c415e08`）已推送，tag `v0.6.0` 指向 `9ce7a6f`；另保留 `feature/harmonyos-pc` 长期分支 |
+| 安装包 | `6C7147E359CC88BB0A06A1D36C928DA0764EBEE5023446BC45D00DDD6A476363`（2,009,743 字节） |
+| 绿色版 | `D797AE2B427405843F187D5DE51333F29D0201086E82B97FF6FF78530B4705FB`（3,179,373 字节） |
+| Chromium 扩展（商店提交包） | `83A2E9A14A3518BD10E730E3D1E73DEA1695C83D1C6D81979A38B13349F3B537`（22,188 字节） |
+| Chromium 扩展（解压加载版） | `D743A977FBDC70B4EB34DEA8BE53A382B24B44DC91C7EA44C2A5F25D9A11DCC4`（27,523 字节） |
+| Firefox 扩展 | `0DE4FFF08A5E8EF51A2CF173966C13274C531681E0B15BCDD4EDA7627CFADA7B`（27,663 字节） |
+| 回下载核对 | 六件经 Release 附件重新下载：五份资产字节数与 SHA-256 与 `SHA256SUMS.txt` 逐一对上，`SHA256SUMS.txt` 524 字节与本地一致 |
+
+发布后补写本段，因此仓库里的 `CHANGELOG.md` 比 0.6.0 绿色版包内那份多这一节，`README.md` 的下载链接也改为指向本版本 tag。六份附件与其 `SHA256SUMS.txt` 仍是同一批产物，**没有重传**；核对以发布页附件与随附哈希为准。
 
 ## v0.5.1 · 2026-12-12
 

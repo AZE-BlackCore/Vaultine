@@ -68,7 +68,7 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 
 ### 安装
 
-从 [GitCode Release](https://gitcode.com/AZE-BlackCore/Vaultine/releases) 下载 0.6.0 对应资产：
+从 [GitCode Release](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0) 下载 0.6.0 对应资产：
 
 | 文件 | 用途 |
 |---|---|
