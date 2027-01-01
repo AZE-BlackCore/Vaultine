@@ -23,11 +23,21 @@ function sizeText(n: number): string {
 }
 
 /**
- * Git 仓库同步面板（GitCode 私有仓库）。
+ * Git 仓库同步面板（GitCode / GitHub 私有仓库）。
  *
  * 把加密 `.vault` 作为一个文件提交进仓库：提交历史就是版本历史，可以列出并恢复到旧版。
+ * 手动上传 / 恢复时还会在仓库根目录维护脱敏后的 `README.md` 与 `CHANGELOG.md`（更新记录）。
  * 令牌只保存在 Rust 侧的 DPAPI 里，这里只知道「有没有保存」。
  */
+function providerOf(url: string): 'github' | 'gitcode' {
+  const host = url
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .split(/[/:]/)[0]
+    .toLowerCase()
+  return host === 'github.com' || host.endsWith('.github.com') ? 'github' : 'gitcode'
+}
+
 export default function GitSyncView({ onToast }: Props) {
   const [status, setStatus] = useState<GitSyncStatus | null>(null)
   const [editing, setEditing] = useState(false)
@@ -208,7 +218,7 @@ export default function GitSyncView({ onToast }: Props) {
           <div className="card" style={{ marginBottom: 16 }}>
             <div className="sec-label" style={{ marginBottom: 12 }}>
               Git 仓库
-              <span className="sync-badge ok">HTTPS</span>
+              <span className="sync-badge ok">{status.provider === 'github' ? 'GitHub' : 'GitCode'}</span>
             </div>
             <div className="sync-row">
               <span className="k">仓库</span>
@@ -333,8 +343,15 @@ export default function GitSyncView({ onToast }: Props) {
               同步时先比较本地与仓库里文件的 Git 指纹，只有一边变就推或拉那一边；两边都变就停下来让你选方向，不会自动覆盖。
             </p>
             <p className="sync-note">
+              每次手动上传（或恢复旧版）时，仓库根目录的 <code>README.md</code> 与 <code>CHANGELOG.md</code>（更新记录）
+              会和 <code>.vault</code> 放在同一个提交里更新。两份文件已脱敏：设备标识只显示前 4 位掩码（其余为 ****），
+              内容只有版本号、UTC 时间、文件大小、动作与短提交哈希，不包含本机路径、用户名、主机名、邮箱或访问令牌。
+            </p>
+            <p className="sync-note">
               访问令牌由 Windows DPAPI 加密后存在本机，只在调用 git 联网时临时注入请求头，
               不会写进本地镜像仓库的 <code>.git/config</code>，也不会回传给界面显示。
+              平台按仓库地址自动识别：<code>github.com</code> 走 GitHub（Personal Access Token，用户名 <code>x-access-token</code>），
+              其余（如 <code>gitcode.com</code>）走 GitCode / GitLab 系（用户名 <code>oauth2</code>）。
             </p>
             <p className="sync-note">
               Git 同步目前只有手动触发（点「立即同步」），没有自动同步；程序与仓库之间需要 HTTPS 连接，
@@ -353,7 +370,7 @@ export default function GitSyncView({ onToast }: Props) {
               <span>仓库地址（HTTPS）</span>
               <input
                 value={form.repo_url}
-                placeholder="https://gitcode.com/你的用户名/仓库名.git"
+                placeholder="https://github.com/你的用户名/仓库名.git 或 https://gitcode.com/你的用户名/仓库名.git"
                 disabled={busy !== null}
                 onChange={(e) => setForm({ ...form, repo_url: e.target.value })}
               />
@@ -384,7 +401,9 @@ export default function GitSyncView({ onToast }: Props) {
                 placeholder={
                   status?.has_token
                     ? '已保存，留空表示不修改'
-                    : '在 GitCode「设置 → 访问令牌」创建，需要仓库读写权限'
+                    : providerOf(form.repo_url) === 'github'
+                      ? 'GitHub Personal Access Token（需仓库读写权限）'
+                      : '在 GitCode「设置 → 访问令牌」创建，需要仓库读写权限'
                 }
                 disabled={busy !== null}
                 onChange={(e) => setForm({ ...form, token: e.target.value })}
@@ -407,8 +426,9 @@ export default function GitSyncView({ onToast }: Props) {
           </div>
 
           <p className="sync-note">
-            仓库地址只填不带用户名和令牌的 HTTPS 地址；令牌用 Windows DPAPI 加密后单独存在本机，绑定当前 Windows 用户。
-            需要本机已安装 Git for Windows。
+            仓库地址只填不带用户名和令牌的 HTTPS 地址（GitCode：<code>https://gitcode.com/&lt;用户名&gt;/&lt;仓库&gt;.git</code>；
+            GitHub：<code>https://github.com/&lt;用户名&gt;/&lt;仓库&gt;.git</code>）。令牌用 Windows DPAPI 加密后单独存在本机，绑定当前 Windows 用户：
+            GitHub 填 Personal Access Token（经典或细粒度，需仓库读写权限），GitCode 填访问令牌。需要本机已安装 Git for Windows。
           </p>
         </div>
       )}

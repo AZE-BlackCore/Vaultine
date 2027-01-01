@@ -224,7 +224,7 @@ export default function SyncView({ onToast }: Props) {
           aria-selected={tab === 'git'}
           onClick={() => setTab('git')}
         >
-          Git 仓库（GitCode）
+          Git 仓库（GitCode / GitHub）
         </button>
       </div>
 

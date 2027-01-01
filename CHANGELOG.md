@@ -11,6 +11,31 @@
 
 （暂无）
 
+## v0.7.0 · Git 同步支持 GitHub 与仓库文档 · 2027-01-01
+
+`MINOR`：Git 仓库同步新增 GitHub 平台支持；手动同步（上传 / 恢复旧版）时在仓库根目录一并生成脱敏后的 `README.md` 与 `CHANGELOG.md`（更新记录）。不改保险库格式、加密参数与 WebDAV 同步语义。
+
+### 新增
+
+- **GitHub 私有仓库同步**：`vault_sync::GitProvider` 按仓库地址主机名识别平台（`github.com` 及其子域 → GitHub，其余沿用 GitCode / GitLab 系），认证头分别用 `Basic base64("x-access-token:<PAT>")` 与 `Basic base64("oauth2:<token>")`；GitHub 的 `Bad credentials` / `Support for password authentication was removed` 等报错映射为中文提示。仓库地址校验、DPAPI 令牌存储与「令牌不落盘、不写 `.git/config`」的边界不变。
+- **手动同步写入仓库文档**：每次手动上传或恢复旧版时，在同一个提交里一并写入仓库根目录的 `README.md`（仓库内容、当前状态、安全说明与恢复步骤）与 `CHANGELOG.md`（更新记录，最新在前，最多 20 条）；`.vault` 没变化时不会产生只改文档的提交，版本历史仍只由改过 `.vault` 的提交组成。
+- **文档脱敏（`vault_sync::repo_docs`）**：设备标识只保留前 4 位字母数字 + `****`（短于 6 位写「已隐藏」）；只写版本号、UTC 时间、字节数、受控动作标签与短提交哈希，不搬运旧提交的原始说明；不写本机路径、Windows 用户名、主机名、邮箱、令牌或仓库地址凭据；控制字符清除、反引号替换、表格竖线转义。新提交的提交说明同样只写掩码设备标识（`vault: update rev N · 3f2a****`），完整设备 UUID 不再进入仓库提交历史。
+- **界面**：同步页页签改为「Git 仓库（GitCode / GitHub）」，配置完成后按识别到的平台显示 GitHub / GitCode 徽章；仓库地址与令牌输入框按平台给出对应占位提示；状态接口新增 `provider` 字段（`github` / `gitcode`）；「怎么同步的」补充仓库文档与脱敏说明。
+
+### 变更
+
+- **版本号统一升到 0.7.0**：`package.json` / `package-lock.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / workspace `Cargo.toml` / `Cargo.lock` / `extension/manifest.json` / `extension/manifest.firefox.json` 全部对齐，桌面端与插件继续同号发行。
+
+### 测试
+
+- `vault_sync`：新增 `repo_docs` 6 项单测（设备掩码、UTC 换算含闰日、短哈希过滤、README / 更新记录脱敏与转义、空记录），`git` 新增平台识别 / 认证头单测，并在本地裸仓库 roundtrip 中验证 README.md、CHANGELOG.md 与 `.vault` 落在同一提交、密文未变不产生空提交、文档路径同样禁止 `.git` / 越界。
+- `vaultine`：新增 `git_sync` 3 项单测（提交说明里的设备标识掩码、历史提交说明只归类不搬运文本、文档路径固定为仓库根目录）。
+
+### 文档
+
+- 新增 `docs/20270101-Git同步-GitHub支持与仓库文档.md`：平台识别与认证头、仓库文档生成与脱敏规则、测试与限制。
+- README 更新功能列表、使用指南第 4 节、安全与隐私、已知限制与文档索引。
+
 ## v0.6.1 · 自动化发布流水线 · 2027-01-01
 
 `PATCH`：只改构建与发布链路，不动程序功能、保险库格式与扩展行为。
