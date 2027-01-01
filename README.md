@@ -153,6 +153,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 | 文档 | 内容 |
 |---|---|
 | [`CHANGELOG.md`](CHANGELOG.md) | 版本更新记录 |
+| [`PRIVACY.md`](PRIVACY.md) | 浏览器扩展隐私政策（Edge 加载项商店） |
 | [`docs/01-架构设计.md`](docs/01-架构设计.md) | 三层划分、状态机与命令清单 |
 | [`docs/02-Vault文件格式规范.md`](docs/02-Vault文件格式规范.md) | 文件头、密文布局与版本演进 |
 | [`docs/03-构建与验证记录.md`](docs/03-构建与验证记录.md) | 每轮改动的实测过程 |
