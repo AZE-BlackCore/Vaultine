@@ -2,15 +2,16 @@
   <h1>Vaultine</h1>
   <p><strong>密码只存在你机器上的一个加密文件里——不注册账号、不上传云端。</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.6.0-2563eb?style=flat-square" alt="Version 0.6.0" /></a>
-    <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.6.1-2563eb?style=flat-square" alt="Version 0.6.1" /></a>
+    <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI (dev)" /></a>
+    <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
     <img src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" alt="License: MIT" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square" alt="Tauri 2" />
     <img src="https://img.shields.io/badge/Rust-1-000000?style=flat-square" alt="Rust" />
   </p>
   <p>
-    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0">下载 0.6.0</a> ·
+    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.1">下载 0.6.1</a> ·
     <a href="https://gitcode.com/AZE-BlackCore/Vaultine">GitCode 仓库</a> ·
     <a href="https://github.com/AZE-BlackCore/Vaultine">GitHub 仓库</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
@@ -71,19 +72,19 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 
 ### 安装
 
-从 [GitCode Release v0.6.0](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0) 下载当前版本 0.6.0 对应资产：
+从 [GitCode Release v0.6.1](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.1) 下载当前版本 0.6.1 对应资产：
 
 | 文件 | 用途 |
 |---|---|
-| `Vaultine-Desktop-0.6.0-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
-| `Vaultine-Desktop-0.6.0-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
-| `Vaultine-Extension-0.6.0.zip` | 浏览器插件（Chrome / Edge / Chromium）· **扩展商店提交包**：仅含运行所需文件，用于上传 Edge Add-ons / Chrome Web Store |
-| `Vaultine-Extension-0.6.0-unpacked.zip` | 同一插件的解压加载版：附 native host 注册脚本与安装说明，本地加载或未上架商店时使用 |
-| `Vaultine-Extension-Firefox-0.6.0.zip` | 同一插件的 Firefox 版（Manifest V2，解压 / 临时载入） |
+| `Vaultine-Desktop-0.6.1-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
+| `Vaultine-Desktop-0.6.1-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
+| `Vaultine-Extension-0.6.1.zip` | 浏览器插件（Chrome / Edge / Chromium）· **扩展商店提交包**：仅含运行所需文件，用于上传 Edge Add-ons / Chrome Web Store |
+| `Vaultine-Extension-0.6.1-unpacked.zip` | 同一插件的解压加载版：附 native host 注册脚本与安装说明，本地加载或未上架商店时使用 |
+| `Vaultine-Extension-Firefox-0.6.1.zip` | 同一插件的 Firefox 版（Manifest V2，解压 / 临时载入） |
 | `SHA256SUMS.txt` | 本次发行全部资产的 SHA-256 清单 |
 
 ```powershell
-Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # 核对哈希
+Get-FileHash .\Vaultine-Desktop-0.6.1-win-x64-setup.exe -Algorithm SHA256   # 核对哈希
 ```
 
 > 安装包与 exe 未做数字签名，SmartScreen 可能提示「未知发布者」，请核对哈希后再放行。
@@ -103,7 +104,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 ### 2. 安装浏览器插件
 
 1. 从扩展商店（Edge Add-ons / Chrome Web Store）安装时：安装后打开 `edge://extensions`（Chrome 为 `chrome://extensions`）查看扩展卡片上分配的扩展 ID。当前尚未上架，请使用下面的解压加载方式。
-2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.6.0-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.6.0.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store：不含 native host 注册脚本，并在打包时剥离了 manifest 的 `key` 字段（Edge Add-ons 校验不允许 manifest 含 `key`）；本地解压加载请用 `Vaultine-Extension-0.6.0-unpacked.zip`（保留 `key`，本地扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`）。
+2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.6.1-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.6.1.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store：不含 native host 注册脚本，并在打包时剥离了 manifest 的 `key` 字段（Edge Add-ons 校验不允许 manifest 含 `key`）；本地解压加载请用 `Vaultine-Extension-0.6.1-unpacked.zip`（保留 `key`，本地扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`）。
 3. 打开桌面端 **安全设置 → 浏览器插件**，填入扩展 ID 并点「注册到浏览器」，重启浏览器生效。每个浏览器 profile 各登记一次；桌面端最多同时放行 3 个 ID（Chrome、Edge 与商店版并用时按各自卡片上的 ID 填写）。
 4. Firefox 版解压后在 `about:debugging#/runtime/this-firefox` 临时载入，并按插件包内 `native-host\install-native-host.ps1` 注册。
 
@@ -144,7 +145,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 - Windows Hello 默认关闭且只能辅助登录，改主密码后需重新开启。
 - 导入支持 Bitwarden（未加密 JSON / CSV）、本程序 JSON 与通用 CSV；KeePass `.kdbx` 与 1Password 1PIF 未实现。
 - 历史版本只保留最近 5 份；条目改密历史只保留 5 条。
-- 浏览器插件包已按 Edge 扩展商店规范整理（`Vaultine-Extension-0.6.0.zip` 为仅含运行所需文件的商店提交包），但尚未上架商店，当前通过 `Vaultine-Extension-0.6.0-unpacked.zip` 解压加载使用；从商店安装后的扩展 ID 以 `edge://extensions` 显示为准，需要在桌面端重新登记，每个浏览器需各自注册一次，换 Windows 账户、profile 或机器也要重新注册。
+- 浏览器插件包已按 Edge 扩展商店规范整理（`Vaultine-Extension-0.6.1.zip` 为仅含运行所需文件的商店提交包），但尚未上架商店，当前通过 `Vaultine-Extension-0.6.1-unpacked.zip` 解压加载使用；从商店安装后的扩展 ID 以 `edge://extensions` 显示为准，需要在桌面端重新登记，每个浏览器需各自注册一次，换 Windows 账户、profile 或机器也要重新注册。
 - 按站点开启自动填充后，该站点被 XSS 污染时密码进入页面即可能被读取（自动填充本身的代价，默认关闭）。
 - 安装包与 exe 未做数字签名；`Program Files` 的 perMachine 安装模式未打包验证。
 - 定时同步在程序完全退出期间不运行；墓碑保留 1 年、最多 500 条。
@@ -168,7 +169,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 
 ## 参与贡献
 
-欢迎提交 Issue 和 Pull Request。Windows 构建、测试与安装包由 [GitHub Actions](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml) 自动执行，构建产物可在对应 workflow run 的 Artifacts 中下载。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
+欢迎提交 Issue 和 Pull Request。`dev` 上的每次提交都会在 GitHub Actions 上跑全量测试（[CI](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml)），通过后自动合并进 `main`，由 [Release](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml) 打包并发布到 GitHub 与 GitCode 两个平台；构建产物也可在对应 workflow run 的 Artifacts 中下载。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
 
 ## 许可证
 
