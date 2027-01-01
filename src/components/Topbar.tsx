@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 interface Props {
   query: string
   onQuery: (q: string) => void
@@ -22,7 +23,7 @@ export default function Topbar({
   desktop,
 }: Props) {
   const eye = theme === 'eye'
-  const themeTitle = eye ? '当前护眼主题 · 点击切换到深色' : '当前深色主题 · 点击切换到护眼'
+  const themeTitle = eye ? t("当前护眼主题 · 点击切换到深色") : t("当前深色主题 · 点击切换到护眼")
   return (
     <div className="topbar">
       <div className="search">
@@ -32,14 +33,14 @@ export default function Topbar({
         </svg>
         <input
           value={query}
-          placeholder="搜索标题、账号、标签、URL…"
+          placeholder={t("搜索标题、账号、标签、URL…")}
           autoComplete="off"
           onChange={(e) => onQuery(e.target.value)}
         />
         <span className="kbd">Ctrl K</span>
       </div>
       <div className="tb-actions">
-        <div className="icon-btn" onClick={onGen} title="密码生成器">
+        <div className="icon-btn" onClick={onGen} title={t("密码生成器")}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="m4 20 3-1 11-11a2.8 2.8 0 0 0-4-4L3 15l-1 3 2 2z" />
             <path d="m14 6 4 4" />
@@ -64,13 +65,13 @@ export default function Topbar({
             </svg>
           )}
         </div>
-        <div className="icon-btn" onClick={onSettings} title="安全设置 · 更换主密码">
+        <div className="icon-btn" onClick={onSettings} title={t("安全设置 · 更换主密码")}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3.2" />
             <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.08A1.7 1.7 0 0 0 10.1 3.04V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.08a1.7 1.7 0 0 0 1.56 1.02H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
           </svg>
         </div>
-        <div className="icon-btn" onClick={onPortability} title={desktop ? '导入 / 导出' : '导入 / 导出（需桌面端）'}>
+        <div className="icon-btn" onClick={onPortability} title={desktop ? t("导入 / 导出") : t("导入 / 导出（需桌面端）")}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3v11m0 0 4-4m-4 4-4-4" />
             <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
@@ -80,7 +81,7 @@ export default function Topbar({
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          <span>新建条目</span>
+          <span>{t("新建条目")}</span>
         </button>
       </div>
     </div>

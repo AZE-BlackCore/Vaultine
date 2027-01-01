@@ -3,8 +3,9 @@ import { api, strengthOf } from '../api'
 import { relTime } from '../format'
 import { readCloseToTray, readHostIds, writeCloseToTray, writeHostIds } from '../prefs'
 import type { HostIds } from '../prefs'
-import { APP_BUILD, APP_BLURB, APP_NAME, APP_TAGLINE, APP_VERSION } from '../version'
+import { APP_BUILD, APP_NAME, APP_VERSION, appBlurb, appTagline } from '../version'
 import type { BackupInfo, EntryPreview, HelloStatus, HotkeyStatus, NativeHostStatus } from '../types'
+import { setLang, t, useLang } from '../i18n'
 
 interface Props {
   open: boolean
@@ -24,7 +25,7 @@ interface Props {
   onApplyHotkey: (spec: string) => Promise<HotkeyStatus>
 }
 
-const STRENGTH_TEXT = ['', '偏弱', '一般', '较强', '很强']
+const strengthText = (): string[] => ['', t('偏弱'), t('一般'), t('较强'), t('很强')]
 
 export default function SettingsModal({
   open,
@@ -180,7 +181,7 @@ export default function SettingsModal({
       setHotkeyMsg(st.message)
       // 只有真的切成功才把输入框改成规范写法；失败时保留用户刚输的那个，
       // 免得看起来「输了新键、框里却变成旧键」像是成功了
-      if (st.registered && !st.message.includes('失败') && st.spec) setHotkeyDraft(st.spec)
+      if (st.registered && !st.message.includes(t("失败")) && st.spec) setHotkeyDraft(st.spec)
     } catch (e) {
       setHotkeyOk(false)
       setHotkeyMsg((e as { message?: string })?.message ?? String(e))
@@ -231,6 +232,8 @@ export default function SettingsModal({
       .catch(() => setHost(null))
   }, [open, listBackups])
 
+  const lang = useLang()
+
   if (!open) return null
 
   const strength = strengthOf(newPwd)
@@ -271,26 +274,24 @@ export default function SettingsModal({
     <div className="modal show" onClick={(e) => { if (e.target === e.currentTarget && !busy && !restoring) onClose() }}>
       <div className="modal-card" style={{ width: 440, maxHeight: '84vh', overflowY: 'auto' }}>
         <div className="modal-head">
-          <h3>安全设置</h3>
+          <h3>{t("安全设置")}</h3>
           <div className="close-x" onClick={() => !busy && !restoring && onClose()}>✕</div>
         </div>
 
         <div className="set-block">
           <div className="set-label">
-            <span>更换主密码</span>
-            <span className="set-rev">{revision != null ? `当前第 ${revision} 版` : '—'}</span>
+            <span>{t("更换主密码")}</span>
+            <span className="set-rev">{revision != null ? t("当前第 {0} 版", [revision]) : '—'}</span>
           </div>
           <p className="set-hint">
-            主密码用于派生解锁密钥（Argon2id），它本身不会存进保险库文件。
-            更换后旧密码立即失效，文件会以新密钥整体重新加密并覆盖落盘。
-          </p>
+            {t("主密码用于派生解锁密钥（Argon2id），它本身不会存进保险库文件。 更换后旧密码立即失效，文件会以新密钥整体重新加密并覆盖落盘。")}</p>
 
           <div className="set-row">
-            <span className="k">当前密码</span>
+            <span className="k">{t("当前密码")}</span>
             <div className="pw-wrap">
               <input
                 type={show ? 'text' : 'password'}
-                placeholder="输入现有主密码"
+                placeholder={t("输入现有主密码")}
                 autoComplete="off"
                 value={oldPwd}
                 disabled={busy}
@@ -306,11 +307,11 @@ export default function SettingsModal({
           </div>
 
           <div className="set-row">
-            <span className="k">新密码</span>
+            <span className="k">{t("新密码")}</span>
             <div className="pw-wrap">
               <input
                 type={show ? 'text' : 'password'}
-                placeholder="至少 8 位"
+                placeholder={t("至少 8 位")}
                 autoComplete="off"
                 value={newPwd}
                 disabled={busy}
@@ -323,11 +324,11 @@ export default function SettingsModal({
           </div>
 
           <div className="set-row">
-            <span className="k">确认新密码</span>
+            <span className="k">{t("确认新密码")}</span>
             <div className="pw-wrap">
               <input
                 type={show ? 'text' : 'password'}
-                placeholder="再输一次，防手误"
+                placeholder={t("再输一次，防手误")}
                 autoComplete="off"
                 value={confirm}
                 disabled={busy}
@@ -340,44 +341,40 @@ export default function SettingsModal({
           </div>
 
           <div className="set-status">
-            {newPwd.length > 0 && <span>强度：{STRENGTH_TEXT[strength] || '偏弱'}</span>}
-            {tooShort && <span className="bad">至少 8 个字符</span>}
-            {mismatch && <span className="bad">两次输入不一致</span>}
-            {unchanged && <span className="bad">新旧密码相同，无需更换</span>}
+            {newPwd.length > 0 && <span>{t("强度：")}{strengthText()[strength] || t("偏弱")}</span>}
+            {tooShort && <span className="bad">{t("至少 8 个字符")}</span>}
+            {mismatch && <span className="bad">{t("两次输入不一致")}</span>}
+            {unchanged && <span className="bad">{t("新旧密码相同，无需更换")}</span>}
           </div>
 
           {error && <div className="set-error">{error}</div>}
 
           <div className="set-actions">
-            <button className="set-cancel" disabled={busy} onClick={onClose}>取消</button>
+            <button className="set-cancel" disabled={busy} onClick={onClose}>{t("取消")}</button>
             <button className="lock-btn" style={{ flex: 1, marginTop: 0 }} disabled={!ready} onClick={submit}>
-              {busy ? '正在重新加密…' : '更换主密码'}
+              {busy ? t("正在重新加密…") : t("更换主密码")}
             </button>
           </div>
 
           <p className="set-hint" style={{ marginTop: 12 }}>
-            建议：换完后确认新密码能在笔记里复现一次——密码管理器最怕的不是被攻破，
-            而是主人自己忘了钥匙{desktop ? '' : '（演示模式下仅走前端流程，不会改动任何文件）'}。
+            {t("建议：换完后确认新密码能在笔记里复现一次——密码管理器最怕的不是被攻破， 而是主人自己忘了钥匙")}{desktop ? '' : t("（演示模式下仅走前端流程，不会改动任何文件）")}{t("。")}
           </p>
         </div>
 
         <div className="set-block set-block-sep">
           <div className="set-label">
-            <span>历史版本</span>
-            <span className="set-rev">{loadingBackups ? '读取中…' : `${backups.length} 份`}</span>
+            <span>{t("历史版本")}</span>
+            <span className="set-rev">{loadingBackups ? t("读取中…") : t("{0} 份", [backups.length])}</span>
           </div>
           <p className="set-hint">
-            每次保存前都会把上一版整份加密文件留在 history 目录里，最多保留 5 份。
-            <b>预览</b>只读这一份备份，用当前会话的密钥解，不碰现行文件；
-            回滚只替换文件、不重新加密，完成后需要用该版本对应的主密码重新解锁。
-          </p>
+            {t("每次保存前都会把上一版整份加密文件留在 history 目录里，最多保留 5 份。")}<b>{t("预览")}</b>{t("只读这一份备份，用当前会话的密钥解，不碰现行文件； 回滚只替换文件、不重新加密，完成后需要用该版本对应的主密码重新解锁。")}</p>
 
           <div className="hist-list">
             {backups.map((b) => (
               <Fragment key={b.name}>
                 <div className="hist-row">
                   <div className="hist-meta">
-                    <b>第 {b.revision} 版</b>
+                    <b>{t("第")}{b.revision} {t("版")}</b>
                     <span>
                       {relTime(b.updated_at)} · {(b.size / 1024).toFixed(1)} KB
                     </span>
@@ -385,10 +382,9 @@ export default function SettingsModal({
                   {confirmRestore === b.name ? (
                     <div className="hist-actions">
                       <button className="hist-btn ghost" disabled={restoring} onClick={() => setConfirmRestore(null)}>
-                        取消
-                      </button>
+                        {t("取消")}</button>
                       <button className="hist-btn danger" disabled={restoring} onClick={() => void doRestore(b.name)}>
-                        {restoring ? '恢复中…' : '确认覆盖'}
+                        {restoring ? t("恢复中…") : t("确认覆盖")}
                       </button>
                     </div>
                   ) : (
@@ -398,27 +394,25 @@ export default function SettingsModal({
                         disabled={restoring || previewBusy}
                         onClick={() => void doPreview(b.name)}
                       >
-                        {previewName === b.name ? '收起' : '预览'}
+                        {previewName === b.name ? t("收起") : t("预览")}
                       </button>
                       <button className="hist-btn" disabled={restoring} onClick={() => setConfirmRestore(b.name)}>
-                        恢复
-                      </button>
+                        {t("恢复")}</button>
                     </div>
                   )}
                 </div>
 
                 {previewName === b.name && (
                   <div className="hist-preview">
-                    {previewBusy && <p className="set-hint">解密中…</p>}
+                    {previewBusy && <p className="set-hint">{t("解密中…")}</p>}
                     {previewErr && <div className="set-error">{previewErr}</div>}
                     {previewRows && previewRows.length === 0 && (
-                      <p className="set-hint">这一版里还没有条目</p>
+                      <p className="set-hint">{t("这一版里还没有条目")}</p>
                     )}
                     {previewRows && previewRows.length > 0 && (
                       <>
                         <p className="set-hint">
-                          共 {previewRows.length} 条 · 只显示标题与账号，密码不解出来
-                        </p>
+                          {t("共")}{previewRows.length} {t("条 · 只显示标题与账号，密码不解出来")}</p>
                         {previewRows.map((p) => (
                           <div className="hist-prev-row" key={p.id}>
                             <span className="t">{p.title}</span>
@@ -433,7 +427,7 @@ export default function SettingsModal({
             ))}
             {!loadingBackups && backups.length === 0 && (
               <div className="tag-empty">
-                {desktop ? '还没有历史版本——先保存一次条目，下一次保存前就会留下这份' : '演示模式没有历史版本'}
+                {desktop ? t("还没有历史版本——先保存一次条目，下一次保存前就会留下这份") : t("演示模式没有历史版本")}
               </div>
             )}
           </div>
@@ -441,33 +435,29 @@ export default function SettingsModal({
 
         <div className="set-block set-block-sep">
           <div className="set-label">
-            <span>Windows Hello 快速解锁</span>
+            <span>{t("Windows Hello 快速解锁")}</span>
             <span className="set-rev">
-              {!desktop ? '仅桌面端' : hello?.configured ? '已开启' : hello?.available ? '未开启' : '不可用'}
+              {!desktop ? t("仅桌面端") : hello?.configured ? t("已开启") : hello?.available ? t("未开启") : t("不可用")}
             </span>
           </div>
           <p className="set-hint">
             {desktop
-              ? (hello?.detail ?? '正在读取 Windows Hello 状态…')
-              : '演示模式没有系统凭据可用'}
+              ? (hello?.detail ?? t("正在读取 Windows Hello 状态…"))
+              : t("演示模式没有系统凭据可用")}
           </p>
 
           {desktop && (
             <p className="set-hint">
-              <b>它只是主密码的辅助登录方式</b>：创建保险库、换到新设备重建密钥、恢复历史版本，
-              都仍然只能走主密码。关掉它不会锁死保险库，随时可以用主密码进来。
-            </p>
+              <b>{t("它只是主密码的辅助登录方式")}</b>{t("：创建保险库、换到新设备重建密钥、恢复历史版本， 都仍然只能走主密码。关掉它不会锁死保险库，随时可以用主密码进来。")}</p>
           )}
 
           {desktop && hello?.configured && (
             <>
               <p className="set-hint">
-                锁屏时用指纹 / 人脸 / PIN 代替主密码。文件密钥由 Windows DPAPI 绑定当前账户加密保存
-                （%APPDATA% 下的 <b>hello.secret</b>）；更换主密码后这份材料自动失效，需要重新开启。
-              </p>
+                {t("锁屏时用指纹 / 人脸 / PIN 代替主密码。文件密钥由 Windows DPAPI 绑定当前账户加密保存 （%APPDATA% 下的")}<b>hello.secret</b>{t("）；更换主密码后这份材料自动失效，需要重新开启。")}</p>
               <div className="set-actions">
                 <button className="set-cancel" disabled={helloBusy} onClick={() => void doHelloDisable()}>
-                  {helloBusy ? '处理中…' : '关闭 Hello 解锁'}
+                  {helloBusy ? t("处理中…") : t("关闭 Hello 解锁")}
                 </button>
               </div>
             </>
@@ -476,11 +466,11 @@ export default function SettingsModal({
           {desktop && hello && !hello.configured && hello.available && (
             <>
               <div className="set-row">
-                <span className="k">主密码</span>
+                <span className="k">{t("主密码")}</span>
                 <div className="pw-wrap">
                   <input
                     type="password"
-                    placeholder="验证身份后再交给系统保管"
+                    placeholder={t("验证身份后再交给系统保管")}
                     autoComplete="off"
                     value={helloPwd}
                     disabled={helloBusy}
@@ -498,7 +488,7 @@ export default function SettingsModal({
                   disabled={helloBusy || helloPwd.length === 0}
                   onClick={() => void doHelloEnable()}
                 >
-                  {helloBusy ? '等待 Hello 确认…' : '开启（会弹出指纹 / PIN 确认）'}
+                  {helloBusy ? t("等待 Hello 确认…") : t("开启（会弹出指纹 / PIN 确认）")}
                 </button>
               </div>
             </>
@@ -508,39 +498,31 @@ export default function SettingsModal({
 
           {desktop && (
             <p className="set-hint" style={{ marginTop: 10 }}>
-              边界说明：Hello 挡的是「别人坐到这台电脑前」。能登录这个 Windows 账户并运行程序的人，
-              可以直接解开 DPAPI——所以它不替代主密码，设备丢失时请确保 Windows 账户本身有强口令。
-            </p>
+              {t("边界说明：Hello 挡的是「别人坐到这台电脑前」。能登录这个 Windows 账户并运行程序的人， 可以直接解开 DPAPI——所以它不替代主密码，设备丢失时请确保 Windows 账户本身有强口令。")}</p>
           )}
         </div>
 
         <div className="set-block set-block-sep">
           <div className="set-label">
-            <span>浏览器插件</span>
+            <span>{t("浏览器插件")}</span>
             <span className="set-rev">
               {!desktop
-                ? '演示模式'
+                ? t("演示模式")
                 : !host
-                  ? '读取中…'
+                  ? t("读取中…")
                   : host.extension_ids.length === 0
-                    ? '未注册'
-                    : `已放行 ${host.extension_ids.length} 个 ID`}
+                    ? t("未注册")
+                    : t("已放行 {0} 个 ID", [host.extension_ids.length])}
             </span>
           </div>
           <p className="set-hint">
-            插件要靠 Native Messaging 才能找到桌面端，而浏览器注册表里只认一个东西：扩展的 32 位 ID。
-            桌面端替你写好一份 manifest 和 Chrome / Edge / Chromium 三个 HKCU 根键（<b>不需要管理员权限</b>），
-            三个浏览器共用这一份 manifest，也就是共用同一个客户端、同一份保险库。
-          </p>
+            {t("插件要靠 Native Messaging 才能找到桌面端，而浏览器注册表里只认一个东西：扩展的 32 位 ID。 桌面端替你写好一份 manifest 和 Chrome / Edge / Chromium 三个 HKCU 根键（")}<b>{t("不需要管理员权限")}</b>{t("）， 三个浏览器共用这一份 manifest，也就是共用同一个客户端、同一份保险库。")}</p>
           <p className="set-hint">
-            三个浏览器加载<b>同一个</b> <span className="mono">extension/</span> 目录时 ID 是一样的，只填一行就够；
-            如果某个浏览器装的是商店版或另一份副本，ID 会不同，就把它填在自己那一行。
-          </p>
+            {t("三个浏览器加载")}<b>{t("同一个")}</b> <span className="mono">extension/</span> {t("目录时 ID 是一样的，只填一行就够； 如果某个浏览器装的是商店版或另一份副本，ID 会不同，就把它填在自己那一行。")}</p>
 
           {!desktop && (
             <p className="set-hint" style={{ marginTop: 8 }}>
-              演示模式不会碰注册表，但下面这套控件可以照着点一遍，看清注册前后的状态差别。
-            </p>
+              {t("演示模式不会碰注册表，但下面这套控件可以照着点一遍，看清注册前后的状态差别。")}</p>
           )}
 
           <>
@@ -552,7 +534,7 @@ export default function SettingsModal({
                     type="text"
                     spellCheck={false}
                     autoComplete="off"
-                    placeholder="32 个 a–p 的字母（不用就留空）"
+                    placeholder={t("32 个 a–p 的字母（不用就留空）")}
                     value={hostIds[name]}
                     disabled={hostBusy}
                     onChange={(e) => setHostIds({ ...hostIds, [name]: e.target.value })}
@@ -565,24 +547,21 @@ export default function SettingsModal({
             ))}
 
             <p className="set-hint" style={{ marginTop: 6 }}>
-              Chrome 那一行填好后，可以
-              <button
+              {t("Chrome 那一行填好后，可以")}<button
                 className="link-btn"
                 disabled={hostBusy || hostIds.Chrome.trim() === ''}
                 onClick={() =>
                   setHostIds({ ...hostIds, Edge: hostIds.Chrome.trim(), Chromium: hostIds.Chrome.trim() })
                 }
               >
-                一键复制到另外两个
-              </button>
-              ——同目录加载时三者 ID 相同，这样填一次就行。
-            </p>
+                {t("一键复制到另外两个")}</button>
+              {t("——同目录加载时三者 ID 相同，这样填一次就行。")}</p>
 
             <div className="host-state">
               {host && (
                 <>
                   <span className={`host-pill ${host.bridge_found ? 'ok' : 'bad'}`}>
-                    {host.bridge_found ? 'bridge 在位' : 'bridge 缺失'}
+                    {host.bridge_found ? t("bridge 在位") : t("bridge 缺失")}
                   </span>
                   {host.browsers.map((b) => (
                     <span key={b.name} className={`host-pill ${b.registered ? 'ok' : ''}`}>
@@ -595,8 +574,7 @@ export default function SettingsModal({
 
             {host && host.extension_ids.length > 0 && (
               <p className="set-hint" style={{ marginTop: 6 }}>
-                当前放行：
-                {host.extension_ids.map((id) => (
+                {t("当前放行：")}{host.extension_ids.map((id) => (
                   <span key={id} className="mono">
                     {' '}
                     {id}
@@ -607,8 +585,7 @@ export default function SettingsModal({
 
             {host && !host.bridge_found && (
               <div className="set-error">
-                找不到 vaultine-bridge.exe（{host.bridge_path}）。安装包装好就有；绿色版要连同它一起解压。
-              </div>
+                {t("找不到 vaultine-bridge.exe（")}{host.bridge_path}{t("）。安装包装好就有；绿色版要连同它一起解压。")}</div>
             )}
 
             {hostErr && <div className="set-error">{hostErr}</div>}
@@ -616,7 +593,7 @@ export default function SettingsModal({
             <div className="set-actions">
               {host && host.extension_ids.length > 0 && (
                 <button className="set-cancel" disabled={hostBusy} onClick={() => void doHostUnregister()}>
-                  {hostBusy ? '处理中…' : '撤销注册'}
+                  {hostBusy ? t("处理中…") : t("撤销注册")}
                 </button>
               )}
               <button
@@ -626,39 +603,34 @@ export default function SettingsModal({
                 onClick={() => void doHostRegister()}
               >
                 {hostBusy
-                  ? '写入中…'
+                  ? t("写入中…")
                   : host && host.extension_ids.length > 0
-                    ? '更新放行的扩展'
-                    : '注册到浏览器'}
+                    ? t("更新放行的扩展")
+                    : t("注册到浏览器")}
               </button>
             </div>
 
             <p className="set-hint" style={{ marginTop: 10 }}>
-              安全边界：manifest 里只会写你填的这些 ID（最多三个），多一条 origin 就等于多一个能调 bridge 的扩展，
-              所以这里不做「追加」只做覆盖——撤销掉某个浏览器的 ID，它的插件立刻连不上。
-              浏览器需要重启才会重新读注册表。注册只写了「哪个扩展能连」，插件本身仍要你点一下才会填充。
-            </p>
+              {t("安全边界：manifest 里只会写你填的这些 ID（最多三个），多一条 origin 就等于多一个能调 bridge 的扩展， 所以这里不做「追加」只做覆盖——撤销掉某个浏览器的 ID，它的插件立刻连不上。 浏览器需要重启才会重新读注册表。注册只写了「哪个扩展能连」，插件本身仍要你点一下才会填充。")}</p>
           </>
         </div>
 
         <div className="set-block set-block-sep">
           <div className="set-label">
-            <span>唤出与离开</span>
-            <span className="set-rev">{desktop ? '全局热键' : '仅桌面端'}</span>
+            <span>{t("唤出与离开")}</span>
+            <span className="set-rev">{desktop ? t("全局热键") : t("仅桌面端")}</span>
           </div>
           <p className="set-hint">
-            按下热键就把窗口顶到前台：锁着时焦点落在主密码框，解锁后落在搜索框，
-            这样「按键 → 打字 → 回车」不用再去点任务栏。
-          </p>
+            {t("按下热键就把窗口顶到前台：锁着时焦点落在主密码框，解锁后落在搜索框， 这样「按键 → 打字 → 回车」不用再去点任务栏。")}</p>
 
           <div className="set-row">
-            <span className="k">唤出热键</span>
+            <span className="k">{t("唤出热键")}</span>
             <div className="pw-wrap">
               <input
                 type="text"
                 spellCheck={false}
                 autoComplete="off"
-                placeholder="例如 Ctrl+Alt+V"
+                placeholder={t("例如 Ctrl+Alt+V")}
                 value={hotkeyDraft}
                 disabled={!desktop || hotkeyBusy}
                 onChange={(e) => setHotkeyDraft(e.target.value)}
@@ -682,52 +654,71 @@ export default function SettingsModal({
               disabled={!desktop || hotkeyBusy || hotkeyDraft.trim() === ''}
               onClick={() => void applyHotkey()}
             >
-              {hotkeyBusy ? '注册中…' : '应用热键'}
+              {hotkeyBusy ? t("注册中…") : t("应用热键")}
             </button>
           </div>
 
           <p className="set-hint" style={{ marginTop: 4 }}>
-            写法：至少一个修饰键（Ctrl / Shift / Alt / Win）+ 一个键（A–Z、0–9、F1–F24、Space）。
-            这个组合被别的程序占用时，注册会失败并在这里说明，换一个再试即可。
-          </p>
+            {t("写法：至少一个修饰键（Ctrl / Shift / Alt / Win）+ 一个键（A–Z、0–9、F1–F24、Space）。 这个组合被别的程序占用时，注册会失败并在这里说明，换一个再试即可。")}</p>
 
           <div className="set-row" style={{ marginTop: 8 }}>
-            <span className="k">锁屏 / 休眠自动锁定</span>
+            <span className="k">{t("锁屏 / 休眠自动锁定")}</span>
             <span className="set-hint" style={{ flex: 1 }}>
-              <b>始终开启</b>
+              <b>{t("始终开启")}</b>
             </span>
           </div>
           <p className="set-hint" style={{ marginTop: 2 }}>
-            按 Win+L、切换用户、合盖休眠时，Rust 侧立刻擦掉内存里的密钥，回来要用主密码重新解锁。
-            这条不提供开关：安全边界不该由「有没有打开某个选项」决定。
-          </p>
+            {t("按 Win+L、切换用户、合盖休眠时，Rust 侧立刻擦掉内存里的密钥，回来要用主密码重新解锁。 这条不提供开关：安全边界不该由「有没有打开某个选项」决定。")}</p>
         </div>
 
         <div className="set-block set-block-sep">
           <div className="set-label">
-            <span>窗口行为</span>
-            <span className="set-rev">托盘</span>
+            <span>{t("窗口行为")}</span>
+            <span className="set-rev">{t("托盘")}</span>
           </div>
           <div className="set-row">
-            <span className="k">关闭窗口时收进托盘</span>
+            <span className="k">{t("关闭窗口时收进托盘")}</span>
             <div className="set-switch-line">
               <div className={`switch ${closeToTray ? 'on' : ''}`} onClick={toggleCloseToTray} />
               <span className="set-hint" style={{ flex: 1 }}>
                 {closeToTray
-                  ? '关闭按钮只是把窗口收起来，程序继续在托盘里跑；锁定 / 退出走托盘右键菜单'
-                  : '关闭按钮直接退出程序（保险库已落盘，不会丢数据；未保存的编辑会丢）'}
+                  ? t("关闭按钮只是把窗口收起来，程序继续在托盘里跑；锁定 / 退出走托盘右键菜单")
+                  : t("关闭按钮直接退出程序（保险库已落盘，不会丢数据；未保存的编辑会丢）")}
               </span>
             </div>
           </div>
           <p className="set-hint" style={{ marginTop: 10 }}>
-            收进托盘<b>不会</b>立刻锁定，但按 Win+L 锁屏、切换用户、合盖休眠都会自动锁（见上一块）。
-            只是离开座位、电脑还亮着时，按顶栏的锁形按钮或托盘菜单里的「锁定保险库」。
-          </p>
+            {t("收进托盘")}<b>{t("不会")}</b>{t("立刻锁定，但按 Win+L 锁屏、切换用户、合盖休眠都会自动锁（见上一块）。 只是离开座位、电脑还亮着时，按顶栏的锁形按钮或托盘菜单里的「锁定保险库」。")}</p>
         </div>
 
         <div className="set-block set-block-sep">
           <div className="set-label">
-            <span>关于</span>
+            <span>{t("界面语言")}</span>
+            <span className="set-rev">{lang === 'zh' ? '简体中文' : 'English'}</span>
+          </div>
+          <p className="set-hint">
+            {t("默认跟随系统语言；切换后界面立即刷新，偏好只保存在本机。")}</p>
+          <div className="seg" style={{ marginTop: 8 }}>
+            <button
+              type="button"
+              className={`seg-btn ${lang === 'zh' ? 'active' : ''}`}
+              onClick={() => setLang('zh')}
+            >
+              简体中文
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${lang === 'en' ? 'active' : ''}`}
+              onClick={() => setLang('en')}
+            >
+              English
+            </button>
+          </div>
+        </div>
+
+        <div className="set-block set-block-sep">
+          <div className="set-label">
+            <span>{t("关于")}</span>
             <span className="set-rev">v{APP_VERSION}</span>
           </div>
 
@@ -741,34 +732,32 @@ export default function SettingsModal({
             </div>
             <div className="about-title">
               <b>{APP_NAME}</b>
-              <span>{APP_TAGLINE}</span>
+              <span>{appTagline()}</span>
             </div>
           </div>
 
-          <p className="set-hint" style={{ marginTop: 10 }}>{APP_BLURB}</p>
+          <p className="set-hint" style={{ marginTop: 10 }}>{appBlurb()}</p>
 
           <div className="set-row" style={{ marginTop: 12 }}>
-            <span className="k">版本</span>
+            <span className="k">{t("版本")}</span>
             <span className="about-val">
               v{APP_VERSION}
-              <span className="about-dim"> · 构建于 {APP_BUILD}</span>
+              <span className="about-dim"> {t("· 构建于")}{APP_BUILD}</span>
             </span>
           </div>
           <div className="set-row">
-            <span className="k">保险库</span>
+            <span className="k">{t("保险库")}</span>
             <span className="about-val mono">{vaultPath || '—'}</span>
           </div>
           <div className="set-row">
-            <span className="k">运行形态</span>
+            <span className="k">{t("运行形态")}</span>
             <span className="about-val">
-              {desktop ? '桌面端（Tauri 2 · Rust · React 18）' : '浏览器演示模式（内存 mock，不读写文件）'}
+              {desktop ? t("桌面端（Tauri 2 · Rust · React 18）") : t("浏览器演示模式（内存 mock，不读写文件）")}
             </span>
           </div>
 
           <p className="set-hint" style={{ marginTop: 10 }}>
-            主密码、文件密钥、Hello 材料都不出本机；出问题的只有两件事——忘了主密码，或者丢了整个文件。
-            前者没有后门，后者靠历史版本与同步兜底。
-          </p>
+            {t("主密码、文件密钥、Hello 材料都不出本机；出问题的只有两件事——忘了主密码，或者丢了整个文件。 前者没有后门，后者靠历史版本与同步兜底。")}</p>
         </div>
       </div>
     </div>

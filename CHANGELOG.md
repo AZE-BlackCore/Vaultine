@@ -11,6 +11,26 @@
 
 （暂无）
 
+## v0.8.0 · 中/英双语界面与国际化文档 · 2027-01-01
+
+`MINOR`：桌面端与浏览器插件支持简体中文 / English 双语界面；补齐英文 README、隐私政策、贡献指南、安全策略、行为准则与 GitHub Issue / PR 模板。不改保险库格式、加密参数、同步语义与本地 API。
+
+### 新增
+
+- **桌面端双语界面**：新增 `src/i18n/` 运行时（`t()` 字典 + `useLang()` 订阅 + `localeTag()`），默认跟随系统语言（`navigator.language`），用户选择保存在 `localStorage`（`vaultine.lang`）；设置页新增「界面语言」分段切换（简体中文 / English），切换即时生效并同步 `<html lang>` 与窗口标题；日期、时间与标签排序使用当前语言区域；英文词典 `src/i18n/en.core.ts` 覆盖全部界面文案。
+- **浏览器插件双语界面**：新增 `extension/i18n.js`（74 条英文文案），弹窗与桥接脚本的用户可见文案全部改为 `t()`；语言跟随浏览器界面语言（`chrome.i18n.getUILanguage()`）。清单名称、描述与按钮标题改用 `_locales/en` 与 `_locales/zh_CN` 本地化消息，`default_locale` 为 `en`。
+- **英文项目文档**：新增 `README.en.md`（与中文 README 同结构，顶部双向互链）、`PRIVACY.en.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`，以及英文的 `.github/ISSUE_TEMPLATE/bug_report.yml`、`feature_request.yml`、`config.yml` 与 `PULL_REQUEST_TEMPLATE.md`。
+- **打包与校验**：`scripts/pack.ps1` 将 `i18n.js` 与 `_locales/**/messages.json` 纳入扩展商店包白名单，按默认语言解析 manifest 的 `__MSG_xxx__` 占位后再校验名称 / 描述长度，并核对 Firefox 清单的本地化键。
+
+### 变更
+
+- **版本号统一升到 0.8.0**：`package.json` / `package-lock.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / workspace `Cargo.toml` / `Cargo.lock` / `extension/manifest.json` / `extension/manifest.firefox.json` 全部对齐，桌面端与插件继续同号发行。
+
+### 测试
+
+- 前端 `tsc --noEmit` 与 `vite build` 通过；扩展 `i18n.js` 与全部使用键 100% 覆盖（74/74）。
+- `scripts/preflight.ps1 -SkipAudit` 通过（版本一致性、前端类型检查与构建、Rust 测试 160 项全过、release 编译零告警）；扩展打包脚本验证了三类包（商店包剥离 `key` 且含 `i18n.js` 与 `_locales`）。详见 `docs/20270101-Vaultine-0.8.0-全量测试与打包验证.md`。
+
 ## v0.7.0 · Git 同步支持 GitHub 与仓库文档 · 2027-01-01
 
 `MINOR`：Git 仓库同步新增 GitHub 平台支持；手动同步（上传 / 恢复旧版）时在仓库根目录一并生成脱敏后的 `README.md` 与 `CHANGELOG.md`（更新记录）。不改保险库格式、加密参数与 WebDAV 同步语义。

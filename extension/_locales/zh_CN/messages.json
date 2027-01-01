@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Vaultine"
+  },
+  "extActionTitle": {
+    "message": "Vaultine"
+  },
+  "extDescription": {
+    "message": "把本地 Vaultine 保险库里的账号填进登录框，也能在注册页生成强密码。密码只在本机流转，不上传。"
+  }
+}

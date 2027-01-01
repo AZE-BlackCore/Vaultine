@@ -18,10 +18,13 @@ import PortabilityModal from './components/PortabilityModal'
 import BridgeSaveModal from './components/BridgeSaveModal'
 import type { BridgeSaveRequest } from './components/BridgeSaveModal'
 import WindowControls from './components/WindowControls'
+import { localeTag, t, useLang } from './i18n'
 
 type View = 'vault' | 'health' | 'sync' | 'about'
 
 export default function App() {
+  // 订阅界面语言：切换语言时根组件重渲染，整棵树里的 t(...) 随之刷新
+  useLang()
   const [status, setStatus] = useState<VaultStatus | null>(null)
   const [locked, setLocked] = useState(true)
   const [meta, setMeta] = useState<VaultMeta | null>(null)
@@ -153,11 +156,11 @@ export default function App() {
           setAuthError(`${e.message}`)
           void refreshHello()
         } else if (e.code === 'not_enabled') {
-          setAuthError('Windows Hello 解锁未开启，请用主密码解锁后在安全设置里开启')
+          setAuthError(t("Windows Hello 解锁未开启，请用主密码解锁后在安全设置里开启"))
           void refreshHello()
         } else if (e.code === 'no_vault') {
           // 库不存在：Hello 不负责创建，按钮马上收掉，回到「创建保险库」这一条路
-          setAuthError('还没有保险库，请先用主密码创建')
+          setAuthError(t("还没有保险库，请先用主密码创建"))
           void refreshHello()
         } else {
           setAuthError(e.message)
@@ -173,13 +176,13 @@ export default function App() {
   const helloEnable = async (password: string) => {
     await api.helloEnable(password)
     await refreshHello()
-    toast('已开启 Windows Hello 解锁')
+    toast(t("已开启 Windows Hello 解锁"))
   }
 
   const helloDisable = async () => {
     await api.helloDisable()
     await refreshHello()
-    toast('已关闭 Windows Hello 解锁')
+    toast(t("已关闭 Windows Hello 解锁"))
   }
 
   const handleCreate = async (password: string) => {
@@ -190,7 +193,7 @@ export default function App() {
       setMeta(m)
       setLocked(false)
       await refresh()
-      toast('保险库已创建 · 密钥仅驻留内存')
+      toast(t("保险库已创建 · 密钥仅驻留内存"))
     } catch (e) {
       setAuthError(String(e))
     } finally {
@@ -223,11 +226,11 @@ export default function App() {
       setBridgeSave(null)
       const handled = await api.confirmBridgeSave(req.rid, accept)
       if (!handled) {
-        toast('这条保存请求已失效（可能等待超时），请在浏览器里重新点保存')
+        toast(t("这条保存请求已失效（可能等待超时），请在浏览器里重新点保存"))
         return
       }
       if (accept) {
-        toast(`已写入「${req.title}」`)
+        toast(t("已写入「{0}」", [req.title]))
         await refresh()
       }
     },
@@ -279,7 +282,7 @@ export default function App() {
             .status()
             .then((s) => setStatus(s))
             .catch(() => {})
-          toast('已换成远端版本，请用主密码重新解锁')
+          toast(t("已换成远端版本，请用主密码重新解锁"))
         }),
       )
       .then((un) => {
@@ -307,10 +310,10 @@ export default function App() {
     api
       .setHotkey(readHotkey())
       .then((st) => {
-        if (alive && !st.registered) toast(`${st.message}（可在安全设置里换一个）`)
+        if (alive && !st.registered) toast(t("{0}（可在安全设置里换一个）", [st.message]))
       })
       .catch((e) => {
-        if (alive) toast(`全局热键没注册上：${String(e)}`)
+        if (alive) toast(t("全局热键没注册上：{0}", [String(e)]))
       })
     let unlisten: (() => void) | undefined
     let gone = false
@@ -370,10 +373,10 @@ export default function App() {
           resetAfterLock()
           toast(
             e.payload === 'suspend'
-              ? '系统进入休眠，保险库已自动锁定'
+              ? t("系统进入休眠，保险库已自动锁定")
               : e.payload === 'monitor-off'
-                ? '屏幕已关闭，保险库已自动锁定'
-                : '系统锁屏，保险库已自动锁定',
+                ? t("屏幕已关闭，保险库已自动锁定")
+                : t("系统锁屏，保险库已自动锁定"),
           )
         }),
       )
@@ -507,7 +510,7 @@ export default function App() {
     setActiveId(id)
     const fresh = await api.get(id)
     setDetail(fresh)
-    toast('已保存到本地保险库')
+    toast(t("已保存到本地保险库"))
   }
 
   const deleteEntry = async (id: string) => {
@@ -515,7 +518,7 @@ export default function App() {
     setDetail(null)
     setActiveId(null)
     await refresh()
-    toast('条目已删除')
+    toast(t("条目已删除"))
   }
 
   const toggleFav = async (id: string) => {
@@ -527,7 +530,7 @@ export default function App() {
   /** secret=true 的文本（密码、TOTP）复制 60 秒后自动从剪贴板清除 */
   const copy = async (text: string, msg: string, secret = false) => {
     const ok = await copyToClipboard(text, secret ? 60_000 : 0)
-    toast(ok ? msg : '复制失败，请手动选择文本')
+    toast(ok ? msg : t("复制失败，请手动选择文本"))
   }
 
   const filtered = useMemo(() => {
@@ -543,25 +546,25 @@ export default function App() {
     return [...list].sort((a, b) => b.updated_at - a.updated_at)
   }, [entries, filter, tag, query])
 
-  const listTitle = query ? '搜索结果' : tag ?? (filter === 'fav' ? '收藏' : '全部条目')
+  const listTitle = query ? t("搜索结果") : tag ?? (filter === 'fav' ? t("收藏") : t("全部条目"))
 
   /* 侧栏分类由条目里的标签实时聚合，条数多的排前面，同数量按名称排 */
   const tagBuckets = useMemo(() => {
     const m = new Map<string, number>()
     for (const e of entries) {
-      for (const t of e.tags) {
-        const name = t.trim()
+      for (const tg of e.tags) {
+        const name = tg.trim()
         if (name) m.set(name, (m.get(name) ?? 0) + 1)
       }
     }
     return [...m.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], localeTag()))
       .map(([name, count]) => ({ name, count }))
   }, [entries])
 
   /* 选中的标签被删空后，别把列表停在一个不存在的分类上 */
   useEffect(() => {
-    if (tag && !tagBuckets.some((t) => t.name === tag)) setTag(null)
+    if (tag && !tagBuckets.some((x) => x.name === tag)) setTag(null)
   }, [tag, tagBuckets])
 
   const onNav = (nav: 'all' | 'fav' | 'health' | 'sync' | 'about') => {
@@ -588,9 +591,9 @@ export default function App() {
     if (hello?.configured) {
       await api.helloDisable()
       await refreshHello()
-      toast('主密码已更换 · Windows Hello 需重新开启')
+      toast(t("主密码已更换 · Windows Hello 需重新开启"))
     } else {
-      toast('主密码已更换 · 旧密码即刻失效')
+      toast(t("主密码已更换 · 旧密码即刻失效"))
     }
   }
 
@@ -599,7 +602,7 @@ export default function App() {
     const next: ThemeId = theme === 'eye' ? 'dark' : 'eye'
     setTheme(next)
     writeTheme(next)
-    toast(next === 'eye' ? '已切换到护眼主题' : '已切换到深色主题')
+    toast(next === 'eye' ? t("已切换到护眼主题") : t("已切换到深色主题"))
   }
 
   const listBackups = useCallback(() => api.listBackups(), [])
@@ -610,7 +613,7 @@ export default function App() {
     await lockApp()
     // 回滚后的文件 salt 很可能和当前 Hello 材料不一致，保险起见重新读一次状态
     void refreshHello()
-    toast('已回滚到历史版本 · 请用对应主密码重新解锁')
+    toast(t("已回滚到历史版本 · 请用对应主密码重新解锁"))
   }
 
   const vaultName = (status?.path.split(/[\\/]/).pop() || 'personal.vault').replace(/\.vault$/, '.vault')
@@ -631,13 +634,13 @@ export default function App() {
         <div className="tb-spacer" data-tauri-drag-region />
         <div className="badge">
           <span className="dot" />
-          <span>{isDesktop ? '本地优先 · 已端侧加密' : '演示模式 · 内存数据'}</span>
+          <span>{isDesktop ? t("本地优先 · 已端侧加密") : t("演示模式 · 内存数据")}</span>
         </div>
         <div className="badge hide-mobile" style={{ borderColor: 'rgba(108,140,255,.28)', background: 'rgba(108,140,255,.10)', color: '#93a8ff' }}>
           <span className="dot" />
           <span>{meta ? `rev ${meta.revision} · Argon2id` : 'ChaCha20-Poly1305'}</span>
         </div>
-        <div className="tb-lock" onClick={lockApp} title="锁定保险库">
+        <div className="tb-lock" onClick={lockApp} title={t("锁定保险库")}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
             <rect x="4" y="10" width="16" height="10" rx="2.5" />
             <path d="M8 10V7a4 4 0 0 1 8 0v3" />
@@ -658,10 +661,10 @@ export default function App() {
           tags={tagBuckets}
           vaultName={vaultName}
           vaultPath={meta?.path ?? status?.path ?? '—'}
-          lastSync={meta ? `本地 · 第 ${meta.revision} 版` : '尚未解锁'}
+          lastSync={meta ? t("本地 · 第 {0} 版", [meta.revision]) : t("尚未解锁")}
           onNav={onNav}
-          onTag={(t) => {
-            setTag(t)
+          onTag={(next) => {
+            setTag(next)
             setView('vault')
             setQuery('')
           }}
@@ -731,7 +734,7 @@ export default function App() {
           generate={genPassword}
           generatePhrase={genPhrase}
           onUse={(pwd) => {
-            copy(pwd, '密码已复制，粘贴到条目即可')
+            copy(pwd, t("密码已复制，粘贴到条目即可"))
             setDetail((d) => (d ? { ...d, password: pwd } : d))
           }}
         />
@@ -786,7 +789,7 @@ export default function App() {
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
           <path d="m5 13 4 4L19 7" />
         </svg>
-        <span>{toastMsg || '已复制'}</span>
+        <span>{toastMsg || t("已复制")}</span>
       </div>
     </div>
   )

@@ -1,8 +1,9 @@
 {
   "manifest_version": 2,
-  "name": "Vaultine",
-  "version": "0.7.0",
-  "description": "把本地 Vaultine 保险库里的账号填进登录框，也能在注册页生成强密码。密码只在本机流转，不上传。",
+  "default_locale": "en",
+  "name": "__MSG_extName__",
+  "version": "0.8.0",
+  "description": "__MSG_extDescription__",
   "browser_specific_settings": {
     "gecko": {
       "id": "vaultine@azeblackcore.local",
@@ -38,7 +39,7 @@
     "page": "background.html"
   },
   "browser_action": {
-    "default_title": "Vaultine",
+    "default_title": "__MSG_extActionTitle__",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

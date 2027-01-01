@@ -1,3 +1,4 @@
+import { t } from './i18n.js'
 // 扩展与桌面端之间唯一的通道。
 //
 // 这里刻意不做任何凭据缓存：每次请求都现问 bridge，bridge 再问主进程。
@@ -21,7 +22,7 @@ function callNative(req) {
           id: req.id,
           error: {
             code: 'host_unavailable',
-            message: `连不上桌面端（${err.message}）。请确认 Vaultine 桌面端已安装并运行，再在桌面端「安全设置 → 浏览器插件」填入本扩展 ID 并点「注册到浏览器」，然后重启浏览器。`,
+            message: t("连不上桌面端（{0}）。请确认 Vaultine 桌面端已安装并运行，再在桌面端「安全设置 → 浏览器插件」填入本扩展 ID 并点「注册到浏览器」，然后重启浏览器。", [err.message]),
           },
         });
         return;

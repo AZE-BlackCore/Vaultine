@@ -1,9 +1,13 @@
 import { request, normalizeHost } from './bridge.js';
+import { t } from './i18n.js'
 
 const main = document.getElementById('main');
 const footer = document.getElementById('footer');
 const hostEl = document.getElementById('host');
 const dot = document.querySelector('.dot');
+
+// 静态 HTML 里的占位文案在英文环境下也要跟着换
+document.getElementById('state').textContent = t('正在连接桌面端…')
 
 let tab = null;
 let pageUrl = '';
@@ -161,8 +165,8 @@ async function bootstrap() {
   if (!isWeb(pageUrl)) {
     setDot('down');
     stateRich([
-      ['这个页面不能填充。', true],
-      ['只有 http / https 页面才有登录表单，浏览器内部页、扩展页、本地文件都取不到凭据匹配。', false],
+      [t("这个页面不能填充。"), true],
+      [t("只有 http / https 页面才有登录表单，浏览器内部页、扩展页、本地文件都取不到凭据匹配。"), false],
     ]);
     return;
   }
@@ -172,33 +176,33 @@ async function bootstrap() {
   if (!st.ok) {
     setDot('down');
     if (st.error?.code === 'host_unavailable') {
-      stateRich([['连不上桌面端。', true], [st.error.message, false]]);
+      stateRich([[t("连不上桌面端。"), true], [st.error.message, false]]);
     } else {
-      stateRich([['桌面端返回错误。', true], [st.error?.message || '未知错误', false]]);
+      stateRich([[t("桌面端返回错误。"), true], [st.error?.message || t("未知错误"), false]]);
     }
     return;
   }
 
   if (!st.data.exists) {
     setDot('down');
-    stateRich([['还没有保险库。', true], ['打开 Vaultine 桌面端创建主密码后，这里就能用了。', false]]);
+    stateRich([[t("还没有保险库。"), true], [t("打开 Vaultine 桌面端创建主密码后，这里就能用了。"), false]]);
     return;
   }
 
   if (!st.data.unlocked) {
     setDot('locked');
     stateRich([
-      ['保险库已锁定。', true],
-      ['主密码只在桌面端输入。点下面的按钮会唤出 Vaultine 窗口，解锁后回来再点一次扩展图标。', false],
+      [t("保险库已锁定。"), true],
+      [t("主密码只在桌面端输入。点下面的按钮会唤出 Vaultine 窗口，解锁后回来再点一次扩展图标。"), false],
     ]);
-    const btn = el('button', 'primary', '唤出 Vaultine 解锁');
+    const btn = el('button', 'primary', t("唤出 Vaultine 解锁"));
     btn.style.marginTop = '10px';
     btn.onclick = async () => {
       btn.disabled = true;
-      btn.textContent = '正在唤起…';
+      btn.textContent = t("正在唤起…");
       // 这条请求本身就会让 bridge 尝试拉起桌面端
       await request({ op: 'status' });
-      btn.textContent = '已唤起，解锁后回来';
+      btn.textContent = t("已唤起，解锁后回来");
     };
     main.appendChild(btn);
     renderFooter({ save: false });
@@ -213,7 +217,7 @@ async function showMatches() {
 
   if (!r.ok) {
     setDot('down');
-    stateRich([['查询失败。', true], [r.error?.message || '未知错误', false]]);
+    stateRich([[t("查询失败。"), true], [r.error?.message || t("未知错误"), false]]);
     return;
   }
 
@@ -222,13 +226,13 @@ async function showMatches() {
   showHost(host);
 
   if (insecure) {
-    banner('这个页面是 http，没有加密。域名可能被中间人替换，确认地址栏无误再填充。');
+    banner(t("这个页面是 http，没有加密。域名可能被中间人替换，确认地址栏无误再填充。"));
   }
 
   if (!matches.length) {
     stateRich([
-      ['这个网站还没有存过账号。', true],
-      ['登录一次后，点下面的按钮把账号存进保险库。', false],
+      [t("这个网站还没有存过账号。"), true],
+      [t("登录一次后，点下面的按钮把账号存进保险库。"), false],
     ]);
   } else {
     clear(main);
@@ -238,16 +242,16 @@ async function showMatches() {
 
       const info = el('div', 'info');
       info.appendChild(el('div', 'title', m.title));
-      info.appendChild(el('div', 'sub', m.username || '（无账号）'));
+      info.appendChild(el('div', 'sub', m.username || t("（无账号）")));
       li.appendChild(info);
 
       if (m.level === 'sibling') {
-        const t = el('span', 'tag sibling', '子域');
-        t.title = '这个条目属于同一主域下的另一个子域，可能不是同一套系统';
-        li.appendChild(t);
+        const tagEl = el('span', 'tag sibling', t("子域"));
+        tagEl.title = t("这个条目属于同一主域下的另一个子域，可能不是同一套系统");
+        li.appendChild(tagEl);
       }
 
-      const btn = el('button', 'primary small', '填充');
+      const btn = el('button', 'primary small', t("填充"));
       btn.onclick = () => void doFill(m, btn);
       li.appendChild(btn);
 
@@ -261,7 +265,7 @@ async function showMatches() {
         el(
           'div',
           'note',
-          '标「子域」的条目不是完全同域名，填充前请确认这确实是你想登录的系统。',
+          t("标「子域」的条目不是完全同域名，填充前请确认这确实是你想登录的系统。"),
         ),
       );
     }
@@ -286,7 +290,7 @@ async function renderAutofillToggle(host) {
 
   const row = el('div', 'toggle-row');
   const label = el('div', 'toggle-label');
-  label.appendChild(el('div', 'toggle-title', '此站点自动填充'));
+  label.appendChild(el('div', 'toggle-title', t("此站点自动填充")));
   const hint = el('div', 'toggle-hint');
   label.appendChild(hint);
   row.appendChild(label);
@@ -295,11 +299,11 @@ async function renderAutofillToggle(host) {
   row.appendChild(btn);
 
   const paint = () => {
-    btn.textContent = on ? '已开启' : '已关闭';
+    btn.textContent = on ? t("已开启") : t("已关闭");
     btn.className = on ? 'toggle on' : 'toggle';
     hint.textContent = on
-      ? '打开这个域名时会自动填入，不再询问。填完密码就在页面里了。'
-      : '需要点扩展图标手动填充。';
+      ? t("打开这个域名时会自动填入，不再询问。填完密码就在页面里了。")
+      : t("需要点扩展图标手动填充。");
   };
   paint();
 
@@ -317,13 +321,13 @@ async function renderAutofillToggle(host) {
 
 async function doFill(hit, btn) {
   btn.disabled = true;
-  btn.textContent = '读取…';
+  btn.textContent = t("读取…");
 
   const r = await request({ op: 'fill', url: pageUrl, entry_id: hit.id });
   if (!r.ok) {
     btn.disabled = false;
-    btn.textContent = '填充';
-    flash(r.error?.message || '读取失败');
+    btn.textContent = t("填充");
+    flash(r.error?.message || t("读取失败"));
     return;
   }
 
@@ -332,23 +336,23 @@ async function doFill(hit, btn) {
     result = await runInPage(fillFields, [r.data.username, r.data.password]);
   } catch (e) {
     btn.disabled = false;
-    btn.textContent = '填充';
-    flash(`这个页面不允许脚本填充：${e.message}`);
+    btn.textContent = t("填充");
+    flash(t("这个页面不允许脚本填充：{0}", [e.message]));
     return;
   }
 
   if (!result?.filled) {
     btn.disabled = false;
-    btn.textContent = '填充';
+    btn.textContent = t("填充");
     flash(
       result?.reason === 'no_password_field'
-        ? '页面上没有找到密码输入框。先点一下「登录」让表单展开，再试。'
-        : '填充失败',
+        ? t("页面上没有找到密码输入框。先点一下「登录」让表单展开，再试。")
+        : t("填充失败"),
     );
     return;
   }
 
-  btn.textContent = '已填充';
+  btn.textContent = t("已填充");
   // 填充完关掉 popup，让用户直接看到表单；焦点已落在密码框上
   setTimeout(() => window.close(), 350);
 }
@@ -362,13 +366,13 @@ async function doFill(hit, btn) {
  */
 function renderFooter({ save = true } = {}) {
   clear(footer);
-  const gen = el('button', null, '生成密码');
+  const gen = el('button', null, t("生成密码"));
   gen.onclick = () => void showGenerator();
   footer.appendChild(gen);
 
   if (!save) return;
 
-  const saveBtn = el('button', null, '保存此页面的账号');
+  const saveBtn = el('button', null, t("保存此页面的账号"));
   saveBtn.onclick = () => void startSave();
   footer.appendChild(saveBtn);
 }
@@ -378,14 +382,14 @@ async function startSave() {
   try {
     got = await runInPage(collectFields, []);
   } catch (e) {
-    stateRich([['读不到页面内容。', true], [e.message, false]]);
+    stateRich([[t("读不到页面内容。"), true], [e.message, false]]);
     return;
   }
 
   if (!got?.hasForm) {
     stateRich([
-      ['页面上没有登录表单。', true],
-      ['先点开登录框、把账号密码输进去，再点这里。', false],
+      [t("页面上没有登录表单。"), true],
+      [t("先点开登录框、把账号密码输进去，再点这里。"), false],
     ]);
     renderFooter();
     return;
@@ -395,7 +399,7 @@ async function startSave() {
   const hint = el(
     'div',
     'note',
-    '保存前会先弹到桌面端让你核对域名。密码只写进本地保险库，不经过网络。',
+    t("保存前会先弹到桌面端让你核对域名。密码只写进本地保险库，不经过网络。"),
   );
 
   const mkField = (labelText, value, type) => {
@@ -408,8 +412,8 @@ async function startSave() {
     return { wrap, input };
   };
 
-  const u = mkField('账号', got.username || '', 'text');
-  const p = mkField('密码', got.password || '', 'password');
+  const u = mkField(t("账号"), got.username || '', 'text');
+  const p = mkField(t("密码"), got.password || '', 'password');
   main.appendChild(u.wrap);
   main.appendChild(p.wrap);
   main.appendChild(hint);
@@ -419,9 +423,9 @@ async function startSave() {
   actions.style.gap = '8px';
   actions.style.marginTop = '4px';
 
-  const cancel = el('button', 'small', '取消');
+  const cancel = el('button', 'small', t("取消"));
   cancel.onclick = () => void showMatches();
-  const ok = el('button', 'primary small', '保存');
+  const ok = el('button', 'primary small', t("保存"));
   ok.onclick = () => void submitSave(u.input.value.trim(), p.input.value, ok, cancel);
   actions.appendChild(cancel);
   actions.appendChild(ok);
@@ -430,12 +434,12 @@ async function startSave() {
 
 async function submitSave(username, password, okBtn, cancelBtn) {
   if (!password) {
-    flash('密码是空的，没有可保存的内容。');
+    flash(t("密码是空的，没有可保存的内容。"));
     return;
   }
   okBtn.disabled = true;
   cancelBtn.disabled = true;
-  okBtn.textContent = '等待桌面端确认…';
+  okBtn.textContent = t("等待桌面端确认…");
 
   // 走 background：popup 一关就会被销毁，而这个请求要等用户去桌面端点确认
   const resp = await chrome.runtime.sendMessage({
@@ -445,24 +449,24 @@ async function submitSave(username, password, okBtn, cancelBtn) {
 
   okBtn.disabled = false;
   cancelBtn.disabled = false;
-  okBtn.textContent = '保存';
+  okBtn.textContent = t("保存");
 
   if (!resp?.ok) {
     const code = resp?.error?.code;
     const msg =
       code === 'cancelled'
-        ? '你在桌面端选择了不保存。'
+        ? t("你在桌面端选择了不保存。")
         : code === 'timeout'
-          ? '桌面端没有等到确认，请重试。'
-          : resp?.error?.message || '保存失败';
+          ? t("桌面端没有等到确认，请重试。")
+          : resp?.error?.message || t("保存失败");
     flash(msg);
     return;
   }
 
   if (resp.data.updated) {
-    stateRich([['已更新这条账号的密码。', true], ['回到桌面端可以看到新版本的历史记录。', false]]);
+    stateRich([[t("已更新这条账号的密码。"), true], [t("回到桌面端可以看到新版本的历史记录。"), false]]);
   } else {
-    stateRich([['已保存到保险库。', true], ['下次打开这个网站就能一键填充。', false]]);
+    stateRich([[t("已保存到保险库。"), true], [t("下次打开这个网站就能一键填充。"), false]]);
   }
   setTimeout(() => void showMatches(), 1200);
 }
@@ -522,7 +526,7 @@ function fillGenerated(password) {
 
 async function showGenerator() {
   clear(footer);
-  const back = el('button', null, '返回');
+  const back = el('button', null, t("返回"));
   // 回到 bootstrap 而不是 showMatches：用户可能是从锁定态点进来的，那时没有匹配结果可回
   back.onclick = () => void bootstrap();
   footer.appendChild(back);
@@ -532,7 +536,7 @@ async function showGenerator() {
   let current = '';
 
   const box = el('div', 'gen');
-  const value = el('code', 'gen-value', '生成中…');
+  const value = el('code', 'gen-value', t("生成中…"));
   box.appendChild(value);
 
   const meta = el('div', 'gen-meta');
@@ -542,7 +546,7 @@ async function showGenerator() {
   const opts = el('div', 'gen-opts');
 
   const lenWrap = el('label', 'gen-len');
-  lenWrap.appendChild(document.createTextNode('长度'));
+  lenWrap.appendChild(document.createTextNode(t("长度")));
   const lenInput = document.createElement('input');
   lenInput.type = 'number';
   lenInput.min = '8';
@@ -552,10 +556,10 @@ async function showGenerator() {
   opts.appendChild(lenWrap);
 
   const classes = [
-    ['upper', '大写'],
-    ['lower', '小写'],
-    ['digits', '数字'],
-    ['symbols', '符号'],
+    ['upper', t("大写")],
+    ['lower', t("小写")],
+    ['digits', t("数字")],
+    ['symbols', t("符号")],
   ];
   const boxes = {};
   for (const [key, text] of classes) {
@@ -571,14 +575,14 @@ async function showGenerator() {
   box.appendChild(opts);
 
   const actions = el('div', 'gen-actions');
-  const fillBtn = el('button', 'primary small', '填入本页');
-  const copyBtn = el('button', 'small', '复制');
-  const againBtn = el('button', 'small', '换一个');
+  const fillBtn = el('button', 'primary small', t("填入本页"));
+  const copyBtn = el('button', 'small', t("复制"));
+  const againBtn = el('button', 'small', t("换一个"));
   actions.append(fillBtn, copyBtn, againBtn);
   box.appendChild(actions);
 
   box.appendChild(
-    el('div', 'note', '密码由桌面端的系统随机源生成，扩展不自己造随机数，也不缓存它。'),
+    el('div', 'note', t("密码由桌面端的系统随机源生成，扩展不自己造随机数，也不缓存它。")),
   );
   main.appendChild(box);
 
@@ -595,7 +599,7 @@ async function showGenerator() {
 
   async function regenerate() {
     const s = readSpec();
-    value.textContent = '生成中…';
+    value.textContent = t("生成中…");
     meta.textContent = '';
     const r = await request({
       op: 'generate',
@@ -607,15 +611,15 @@ async function showGenerator() {
       symbols: s.symbols,
     });
     if (!r.ok) {
-      value.textContent = '生成失败';
-      meta.textContent = r.error?.message || '桌面端没有返回密码';
+      value.textContent = t("生成失败");
+      meta.textContent = r.error?.message || t("桌面端没有返回密码");
       current = '';
       return;
     }
     current = r.data.password;
     value.textContent = current;
     // 长度被夹紧时界面要跟着说实话，否则用户看到 200 却只拿到 128 位
-    meta.textContent = `${r.data.length} 位 · 约 ${r.data.bits} bit · ${r.data.pool} 种字符`;
+    meta.textContent = t("{0} 位 · 约 {1} bit · {2} 种字符", [r.data.length, r.data.bits, r.data.pool]);
     await saveGenSpec(s);
   }
 
@@ -626,37 +630,37 @@ async function showGenerator() {
   copyBtn.onclick = async () => {
     if (!current) return;
     await navigator.clipboard.writeText(current);
-    copyBtn.textContent = '已复制';
-    setTimeout(() => (copyBtn.textContent = '复制'), 1500);
+    copyBtn.textContent = t("已复制");
+    setTimeout(() => (copyBtn.textContent = t("复制")), 1500);
   };
 
   fillBtn.onclick = async () => {
     if (!current) {
-      flash('还没有生成密码。');
+      flash(t("还没有生成密码。"));
       return;
     }
     fillBtn.disabled = true;
-    fillBtn.textContent = '填入中…';
+    fillBtn.textContent = t("填入中…");
     let result;
     try {
       result = await runInPage(fillGenerated, [current]);
     } catch (e) {
       fillBtn.disabled = false;
-      fillBtn.textContent = '填入本页';
-      flash(`这个页面不允许脚本填充：${e.message}`);
+      fillBtn.textContent = t("填入本页");
+      flash(t("这个页面不允许脚本填充：{0}", [e.message]));
       return;
     }
     if (!result?.filled) {
       fillBtn.disabled = false;
-      fillBtn.textContent = '填入本页';
+      fillBtn.textContent = t("填入本页");
       flash(
         result?.reason === 'no_password_field'
-          ? '页面上没有找到密码输入框。先点开注册 / 改密码表单再试。'
-          : '密码框里已经有内容了，没有覆盖。先清空再试。',
+          ? t("页面上没有找到密码输入框。先点开注册 / 改密码表单再试。")
+          : t("密码框里已经有内容了，没有覆盖。先清空再试。"),
       );
       return;
     }
-    fillBtn.textContent = `已填入 ${result.filled} 个框`;
+    fillBtn.textContent = t("已填入 {0} 个框", [result.filled]);
     setTimeout(() => window.close(), 400);
   };
 
@@ -665,5 +669,5 @@ async function showGenerator() {
 
 bootstrap().catch((e) => {
   setDot('down');
-  stateRich([['扩展出错了。', true], [String(e?.message || e), false]]);
+  stateRich([[t("扩展出错了。"), true], [String(e?.message || e), false]]);
 });

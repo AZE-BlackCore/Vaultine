@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { t } from '../i18n'
 
 export interface BridgeSaveRequest {
   rid: string
@@ -47,49 +48,45 @@ export default function BridgeSaveModal({ request, onDecide }: Props) {
     <div className="modal show">
       <div className="modal-card" style={{ maxWidth: 460 }}>
         <div className="modal-head">
-          <h3>浏览器要保存一条凭据</h3>
+          <h3>{t("浏览器要保存一条凭据")}</h3>
         </div>
 
         <div className="set-block">
           <div className="set-label">
-            <span>来源网站</span>
-            <span className="set-rev">{insecure ? '未加密' : 'HTTPS'}</span>
+            <span>{t("来源网站")}</span>
+            <span className="set-rev">{insecure ? t("未加密") : 'HTTPS'}</span>
           </div>
           <div className="bridge-host">{request.host}</div>
           <p className="set-hint" style={{ wordBreak: 'break-all' }}>{request.url}</p>
 
           <div className="set-row" style={{ marginTop: 12 }}>
-            <span className="k">账号</span>
-            <span className="v" style={{ wordBreak: 'break-all' }}>{request.username || '（空）'}</span>
+            <span className="k">{t("账号")}</span>
+            <span className="v" style={{ wordBreak: 'break-all' }}>{request.username || t("（空）")}</span>
           </div>
           <div className="set-row">
-            <span className="k">存为</span>
+            <span className="k">{t("存为")}</span>
             <span className="v">{request.title}</span>
           </div>
           <div className="set-row">
-            <span className="k">动作</span>
+            <span className="k">{t("动作")}</span>
             <span className="v">
-              {isUpdate ? `更新已有条目「${request.existing_title ?? ''}」的密码` : '新建条目'}
+              {isUpdate ? t("更新已有条目「{0}」的密码", [request.existing_title ?? '']) : t("新建条目")}
             </span>
           </div>
 
           {insecure && (
             <p className="set-warn">
-              这个页面用的是 <code>http</code>，没有加密。域名可能被中间人替换，
-              保存前请确认地址栏里的域名确实是你想登录的那个。
-            </p>
+              {t("这个页面用的是")}<code>http</code>{t("，没有加密。域名可能被中间人替换， 保存前请确认地址栏里的域名确实是你想登录的那个。")}</p>
           )}
 
           <p className="set-hint" style={{ marginTop: 12 }}>
-            密码以你刚才在网页里输入的为准，只会写入本地保险库，不经过网络。
-          </p>
+            {t("密码以你刚才在网页里输入的为准，只会写入本地保险库，不经过网络。")}</p>
 
           <div className="set-actions">
             <button className="ghost-btn" style={{ flex: 1 }} disabled={busy} onClick={() => void decide(false)}>
-              不保存
-            </button>
+              {t("不保存")}</button>
             <button className="lock-btn" style={{ flex: 1, marginTop: 0 }} disabled={busy} onClick={() => void decide(true)}>
-              {busy ? '正在写入…' : isUpdate ? '更新密码' : '保存到保险库'}
+              {busy ? t("正在写入…") : isUpdate ? t("更新密码") : t("保存到保险库")}
             </button>
           </div>
         </div>

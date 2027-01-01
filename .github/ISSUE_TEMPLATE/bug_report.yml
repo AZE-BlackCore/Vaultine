@@ -1,0 +1,63 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. **Never paste real passwords, tokens or vault contents** — redact them first. For security vulnerabilities, use private reporting instead (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Vaultine version
+      placeholder: "e.g. 0.8.0 (desktop and extension must match)"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Desktop app
+        - Browser extension (Chrome / Edge / Chromium)
+        - Browser extension (Firefox)
+        - Git repository sync
+        - WebDAV sync
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Windows version and browser
+      placeholder: "e.g. Windows 11 23H2, Edge 131"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and logs
+      description: Redact any sensitive data before pasting.
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional context
+      description: Screenshots, workarounds or anything else that helps.
