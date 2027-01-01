@@ -77,9 +77,12 @@ jobs:
     name: Build and package
     needs: [merge-dev-into-main]
     # push main / 手动触发：合并作业被跳过也要继续；workflow_run：必须合并成功才继续。
+    # push 事件里，流水线自己合并产生的 "merge: sync dev into main" 提交不再重复构建（合并那次 run 会继续发布）。
     if: >-
       always() &&
-      (github.event_name != 'workflow_run' || needs.merge-dev-into-main.result == 'success')
+      (github.event_name != 'workflow_run' || needs.merge-dev-into-main.result == 'success') &&
+      !(github.event_name == 'push' && github.event.head_commit != null &&
+        startsWith(github.event.head_commit.message, 'merge: sync dev into main'))
     runs-on: windows-latest
     timeout-minutes: 60
     outputs:
@@ -213,6 +216,8 @@ jobs:
   publish-github:
     name: Publish GitHub release
     needs: [build-package]
+    # 显式用 always() + 结果判断：默认的 success() 在被跳过的兄弟作业存在时会误判为 false。
+    if: always() && needs.build-package.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 15
     env:
@@ -281,6 +286,7 @@ jobs:
   sync-gitcode:
     name: Sync release to GitCode
     needs: [publish-github, build-package]
+    if: always() && needs.publish-github.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
