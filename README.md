@@ -174,6 +174,7 @@ Get-FileHash .\Vaultine-Desktop-0.8.0-win-x64-setup.exe -Algorithm SHA256   # �
 | [`docs/03-构建与验证记录.md`](docs/03-构建与验证记录.md) | 每轮改动的实测过程 |
 | [`docs/04-安全审计.md`](docs/04-安全审计.md) | 威胁模型边界、修复记录与依赖扫描结论 |
 | [`docs/05-开发与构建.md`](docs/05-开发与构建.md) | 前置依赖、常用命令、目录约定与打包脚本 |
+| [`docs/en/`](docs/en/) | 英文技术文档：架构设计（[ARCHITECTURE](docs/en/ARCHITECTURE.md)）、文件格式（[VAULT_FORMAT](docs/en/VAULT_FORMAT.md)）、开发与构建（[DEVELOPMENT](docs/en/DEVELOPMENT.md)）、安全审计（[SECURITY_AUDIT](docs/en/SECURITY_AUDIT.md)） |
 | [`docs/20270101-Vaultine-0.8.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.8.0-全量测试与打包验证.md) | 0.8.0 全量测试、双语界面验证与资产哈希（最新） |
 | [`docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md) | 0.6.0 全量测试、安装卸载实测与资产哈希（历史） |
 | [`docs/20261211-Vaultine-0.5.0-全量测试与打包验证.md`](docs/20261211-Vaultine-0.5.0-全量测试与打包验证.md) | 0.5.0 全量测试与打包验证（历史） |

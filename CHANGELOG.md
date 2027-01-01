@@ -21,6 +21,8 @@
 - **浏览器插件双语界面**：新增 `extension/i18n.js`（74 条英文文案），弹窗与桥接脚本的用户可见文案全部改为 `t()`；语言跟随浏览器界面语言（`chrome.i18n.getUILanguage()`）。清单名称、描述与按钮标题改用 `_locales/en` 与 `_locales/zh_CN` 本地化消息，`default_locale` 为 `en`。
 - **英文项目文档**：新增 `README.en.md`（与中文 README 同结构，顶部双向互链）、`PRIVACY.en.md`、`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`，以及英文的 `.github/ISSUE_TEMPLATE/bug_report.yml`、`feature_request.yml`、`config.yml` 与 `PULL_REQUEST_TEMPLATE.md`。
 - **打包与校验**：`scripts/pack.ps1` 将 `i18n.js` 与 `_locales/**/messages.json` 纳入扩展商店包白名单，按默认语言解析 manifest 的 `__MSG_xxx__` 占位后再校验名称 / 描述长度，并核对 Firefox 清单的本地化键。
+- **后端错误消息英文化**：新增 `src/i18n/errors.ts`，在 `src/api.ts` 的 API 边界把 Rust 返回的错误、同步状态 / 结果说明、安全体检原因、热键与 Windows Hello 提示按「静态精确 + 动态正则」规则翻译为英文（未命中规则原样返回）；插件侧新增 `extension/i18n.js` 的 `translateBackend()` 翻译桥接返回的错误。
+- **英文技术文档**：新增 `docs/en/ARCHITECTURE.md`、`VAULT_FORMAT.md`、`DEVELOPMENT.md`、`SECURITY_AUDIT.md`，覆盖架构、文件格式、开发构建与安全审计；中英文 README 文档表同步互链。
 
 ### 变更
 

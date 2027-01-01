@@ -1,5 +1,5 @@
 import { request, normalizeHost } from './bridge.js';
-import { t } from './i18n.js'
+import { t, translateBackend } from './i18n.js'
 
 const main = document.getElementById('main');
 const footer = document.getElementById('footer');
@@ -176,9 +176,9 @@ async function bootstrap() {
   if (!st.ok) {
     setDot('down');
     if (st.error?.code === 'host_unavailable') {
-      stateRich([[t("连不上桌面端。"), true], [st.error.message, false]]);
+      stateRich([[t("连不上桌面端。"), true], [translateBackend(st.error.message), false]]);
     } else {
-      stateRich([[t("桌面端返回错误。"), true], [st.error?.message || t("未知错误"), false]]);
+      stateRich([[t("桌面端返回错误。"), true], [translateBackend(st.error?.message) || t("未知错误"), false]]);
     }
     return;
   }
@@ -217,7 +217,7 @@ async function showMatches() {
 
   if (!r.ok) {
     setDot('down');
-    stateRich([[t("查询失败。"), true], [r.error?.message || t("未知错误"), false]]);
+    stateRich([[t("查询失败。"), true], [translateBackend(r.error?.message) || t("未知错误"), false]]);
     return;
   }
 
@@ -327,7 +327,7 @@ async function doFill(hit, btn) {
   if (!r.ok) {
     btn.disabled = false;
     btn.textContent = t("填充");
-    flash(r.error?.message || t("读取失败"));
+    flash(translateBackend(r.error?.message) || t("读取失败"));
     return;
   }
 
@@ -458,7 +458,7 @@ async function submitSave(username, password, okBtn, cancelBtn) {
         ? t("你在桌面端选择了不保存。")
         : code === 'timeout'
           ? t("桌面端没有等到确认，请重试。")
-          : resp?.error?.message || t("保存失败");
+          : translateBackend(resp?.error?.message) || t("保存失败");
     flash(msg);
     return;
   }
@@ -612,7 +612,7 @@ async function showGenerator() {
     });
     if (!r.ok) {
       value.textContent = t("生成失败");
-      meta.textContent = r.error?.message || t("桌面端没有返回密码");
+      meta.textContent = translateBackend(r.error?.message) || t("桌面端没有返回密码");
       current = '';
       return;
     }

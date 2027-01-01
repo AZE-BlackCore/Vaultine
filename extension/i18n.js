@@ -79,6 +79,7 @@ const EN = {
   "页面上没有登录表单。": "No login form on this page.",
   "（无账号）": "(no username)",
   "正在连接桌面端…": "Connecting to the desktop app…",
+  "消息过长": "Message too long",
 }
 
 function detectLang() {
@@ -102,4 +103,52 @@ export function t(zh, vars) {
     s = s.replace(/\{(\d+)\}/g, (m, i) => (Number(i) < vars.length ? String(vars[Number(i)]) : m))
   }
   return s
+}
+
+// 桌面端 / 桥接层返回的中文错误消息（原样来自 Rust），英文模式下按翻译表转成英文。
+const ERR_EN = {
+  "凭据不匹配，请重启桌面端后重试": "Credentials do not match; restart the desktop app and try again",
+  "状态锁失效": "State lock failed",
+  "保险库尚未加载": "Vault is not loaded",
+  "保险库已锁定，请在 Vaultine 桌面端解锁": "Vault is locked; unlock it in the Vaultine desktop app",
+  "保险库已锁定": "Vault is locked",
+  "只支持 http / https 页面": "Only http / https pages are supported",
+  "该站点请求过于频繁，请稍后再试": "Too many requests for this site; try again later",
+  "条目不存在": "Entry does not exist",
+  "该条目不属于当前网站，已拒绝填充": "This entry does not belong to the current site; filling was refused",
+  "该条目不属于当前网站": "This entry does not belong to the current site",
+  "该条目没有配置验证码": "This entry has no authenticator configured",
+  "生成过于频繁，请稍后再试": "Too many generation requests; try again later",
+  "密码为空，未提交保存": "Password is empty; nothing was saved",
+  "已有一个保存请求正在桌面端等待确认": "A save request is already waiting for confirmation in the desktop app",
+  "桌面端窗口不可用，无法确认保存": "Desktop window unavailable; cannot confirm the save",
+  "等待确认失败": "Failed to wait for confirmation",
+  "用户取消了保存": "You cancelled the save",
+  "等待确认超时，请重新在浏览器里点保存": "Timed out waiting for confirmation; click Save in the browser again",
+  "桌面端未运行，请先启动 Vaultine": "The desktop app is not running; start Vaultine first",
+  "桌面端没有响应": "The desktop app did not respond",
+  "连接超时": "Connection timed out",
+  "正在连接桌面端…": "Connecting to the desktop app…",
+}
+
+const ERR_RULES = [
+  [/^请求无法解析：([\s\S]+)$/, (p1) => `Request could not be parsed: ${p1}`],
+  [/^请求格式错误：([\s\S]+)$/, (p1) => `Invalid request format: ${p1}`],
+  [/^无法连接桌面端（([\s\S]+)）。请确认 Vaultine 已启动。$/, (p1) => `Cannot connect to the desktop app (${p1}). Make sure Vaultine is running.`],
+  [/^写入桌面端失败：([\s\S]+)$/, (p1) => `Failed to write to the desktop app: ${p1}`],
+  [/^桌面端回包无法解析：([\s\S]+)$/, (p1) => `Cannot parse the desktop app response: ${p1}`],
+  [/^读取桌面端响应失败：([\s\S]+)$/, (p1) => `Failed to read the desktop app response: ${p1}`],
+  [/^消息长度 (\d+) 超过上限 (\d+)$/, (a, b) => `Message length ${a} exceeds the limit ${b}`],
+]
+
+/** 把桌面端返回的中文错误翻译为当前语言；未命中或中文模式原样返回。 */
+export function translateBackend(msg) {
+  if (!msg || LANG !== "en") return msg
+  const exact = ERR_EN[msg]
+  if (exact) return exact
+  for (const [re, fn] of ERR_RULES) {
+    const m = msg.match(re)
+    if (m) return fn(...m.slice(1))
+  }
+  return msg
 }

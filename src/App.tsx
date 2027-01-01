@@ -19,6 +19,7 @@ import BridgeSaveModal from './components/BridgeSaveModal'
 import type { BridgeSaveRequest } from './components/BridgeSaveModal'
 import WindowControls from './components/WindowControls'
 import { localeTag, t, useLang } from './i18n'
+import { translateBackendMessage } from './i18n/errors'
 
 type View = 'vault' | 'health' | 'sync' | 'about'
 
@@ -320,7 +321,7 @@ export default function App() {
     void import('@tauri-apps/api/event')
       .then(({ listen }) =>
         listen<{ registered: boolean; message: string }>('vaultine://hotkey', (e) => {
-          if (!e.payload.registered) toast(e.payload.message)
+          if (!e.payload.registered) toast(translateBackendMessage(e.payload.message))
         }),
       )
       .then((un) => {

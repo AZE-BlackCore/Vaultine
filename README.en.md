@@ -167,10 +167,10 @@ Review password health and run the breach check in Security settings; preview an
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to contribute, dev workflow and CI |
 | [`SECURITY.md`](SECURITY.md) | Responsible disclosure and security model |
 | [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | Community code of conduct |
-| [`docs/05-开发与构建.md`](docs/05-开发与构建.md) | Prerequisites, commands, layout and packaging scripts (zh) |
-| [`docs/01-架构设计.md`](docs/01-架构设计.md) | Architecture, state machines and command list (zh) |
-| [`docs/02-Vault文件格式规范.md`](docs/02-Vault文件格式规范.md) | File header, ciphertext layout and format evolution (zh) |
-| [`docs/04-安全审计.md`](docs/04-安全审计.md) | Threat model boundary, fixes and dependency scan results (zh) |
+| [`docs/en/DEVELOPMENT.md`](docs/en/DEVELOPMENT.md) | Prerequisites, commands, layout, packaging and CI (English) · 中文原版：[`docs/05-开发与构建.md`](docs/05-开发与构建.md) |
+| [`docs/en/ARCHITECTURE.md`](docs/en/ARCHITECTURE.md) | Layers, IPC contract, state model and persistence (English) · 中文原版：[`docs/01-架构设计.md`](docs/01-架构设计.md) |
+| [`docs/en/VAULT_FORMAT.md`](docs/en/VAULT_FORMAT.md) | Byte layout, header, KDF, AEAD, payload and format evolution (English) · 中文原版：[`docs/02-Vault文件格式规范.md`](docs/02-Vault文件格式规范.md) |
+| [`docs/en/SECURITY_AUDIT.md`](docs/en/SECURITY_AUDIT.md) | Security audit: verified controls, 16 fixes, threat model, bridge/sync/Hello/import boundaries (English) · 中文原版：[`docs/04-安全审计.md`](docs/04-安全审计.md) |
 | [`docs/03-构建与验证记录.md`](docs/03-构建与验证记录.md) | Verification logs of each change (zh) |
 | [`docs/20270101-Vaultine-0.8.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.8.0-全量测试与打包验证.md) | 0.8.0 full test, bilingual UI verification and asset hashes (zh) |
 | [`docs/20270101-国际化-双语界面与英文文档.md`](docs/20270101-国际化-双语界面与英文文档.md) | 0.8.0 internationalization design notes (zh) |

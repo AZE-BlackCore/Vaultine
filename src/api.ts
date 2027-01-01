@@ -30,6 +30,7 @@ import type {
   VaultStatus,
 } from './types'
 import { t } from './i18n'
+import { translateBackendMessage } from './i18n/errors'
 
 export const isDesktop =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
@@ -43,7 +44,53 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
     const mod = await import('@tauri-apps/api/core')
     invokeRef = mod.invoke as InvokeFn
   }
-  return invokeRef<T>(cmd, args)
+  try {
+    return await invokeRef<T>(cmd, args)
+  } catch (e) {
+    throw localizeThrown(e)
+  }
+}
+
+/** 英文界面下把后端抛出的中文错误转成英文；中文界面原样抛出，不改变调用方的分支逻辑。 */
+function localizeThrown(e: unknown): unknown {
+  if (typeof e === 'string') {
+    const msg = translateBackendMessage(e)
+    return msg === e ? e : new Error(msg)
+  }
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>
+    if (typeof o.message === 'string') {
+      const msg = translateBackendMessage(o.message)
+      if (msg !== o.message) return { ...o, message: msg }
+    }
+  }
+  return e
+}
+
+const tr = (s: string | null | undefined): string | null | undefined =>
+  typeof s === 'string' ? translateBackendMessage(s) : s
+
+function localizeSyncStatus(st: SyncStatus): SyncStatus {
+  return st.last_error ? { ...st, last_error: tr(st.last_error) ?? null } : st
+}
+
+function localizeGitSyncStatus(st: GitSyncStatus): GitSyncStatus {
+  return st.last_error ? { ...st, last_error: tr(st.last_error) ?? null } : st
+}
+
+function localizeOutcome<T extends { reason: string }>(o: T): T {
+  return { ...o, reason: translateBackendMessage(o.reason) }
+}
+
+function localizeHotkeyStatus(st: HotkeyStatus): HotkeyStatus {
+  return st.message ? { ...st, message: translateBackendMessage(st.message) } : st
+}
+
+function localizeHealth(r: HealthReport): HealthReport {
+  return {
+    ...r,
+    issues: r.issues.map((i) => ({ ...i, reason: translateBackendMessage(i.reason) })),
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -478,7 +525,7 @@ export const api = {
 
   async health(): Promise<HealthReport> {
     if (!isDesktop) return mockHealth()
-    return invoke<HealthReport>('vault_health')
+    return localizeHealth(await invoke<HealthReport>('vault_health'))
   },
 
   /** 泄露检测：真机才会真的联网，demo 用固定几条假命中演示交互 */
@@ -513,12 +560,12 @@ export const api = {
    */
   async setHotkey(spec: string): Promise<HotkeyStatus> {
     if (!isDesktop) return { spec, registered: false, message: t('演示模式没有系统热键') }
-    return invoke<HotkeyStatus>('set_hotkey', { spec })
+    return localizeHotkeyStatus(await invoke<HotkeyStatus>('set_hotkey', { spec }))
   },
 
   async hotkeyStatus(): Promise<HotkeyStatus> {
     if (!isDesktop) return { spec: '', registered: false, message: t('演示模式没有系统热键') }
-    return invoke<HotkeyStatus>('hotkey_status')
+    return localizeHotkeyStatus(await invoke<HotkeyStatus>('hotkey_status'))
   },
 
   /**
@@ -638,63 +685,63 @@ export const api = {
 
   async syncStatus(): Promise<SyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<SyncStatus>('sync_status')
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_status'))
   },
 
   /** 保存配置。密码为 `null` 时沿用已存的那个，为 `''` 时清除。 */
   async syncSaveConfig(config: SyncConfigInput): Promise<SyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<SyncStatus>('sync_save_config', { config })
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_save_config', { config }))
   },
 
   /** 只测连通性，不保存。返回一句可展示的成功文案。 */
   async syncTest(config: SyncConfigInput): Promise<string> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<string>('sync_test', { config })
+    return translateBackendMessage(await invoke<string>('sync_test', { config }))
   },
 
   async syncNow(direction: 'auto' | 'upload' | 'download' = 'auto'): Promise<SyncOutcome> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<SyncOutcome>('sync_now', { direction })
+    return localizeOutcome(await invoke<SyncOutcome>('sync_now', { direction }))
   },
 
   async syncDisconnect(): Promise<SyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<SyncStatus>('sync_disconnect')
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_disconnect'))
   },
 
   /** 设置自动同步间隔（分钟），0 = 只手动。同时解除冲突暂停。 */
   async syncSetAuto(minutes: number): Promise<SyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<SyncStatus>('sync_set_auto', { minutes })
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_set_auto', { minutes }))
   },
 
   /* ------------------------------------------------------------- Git 仓库同步 */
 
   async gitSyncStatus(): Promise<GitSyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<GitSyncStatus>('git_sync_status')
+    return localizeGitSyncStatus(await invoke<GitSyncStatus>('git_sync_status'))
   },
 
   /** 保存配置。令牌为 `null` 时沿用已存的那个，为 `''` 时清除。 */
   async gitSyncSaveConfig(config: GitSyncConfigInput): Promise<GitSyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<GitSyncStatus>('git_sync_save_config', { config })
+    return localizeGitSyncStatus(await invoke<GitSyncStatus>('git_sync_save_config', { config }))
   },
 
   async gitSyncTest(config: GitSyncConfigInput): Promise<string> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<string>('git_sync_test', { config })
+    return translateBackendMessage(await invoke<string>('git_sync_test', { config }))
   },
 
   async gitSyncNow(direction: 'auto' | 'upload' | 'download' = 'auto'): Promise<GitSyncOutcome> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<GitSyncOutcome>('git_sync_now', { direction })
+    return localizeOutcome(await invoke<GitSyncOutcome>('git_sync_now', { direction }))
   },
 
   async gitSyncDisconnect(): Promise<GitSyncStatus> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<GitSyncStatus>('git_sync_disconnect')
+    return localizeGitSyncStatus(await invoke<GitSyncStatus>('git_sync_disconnect'))
   },
 
   /** 仓库里改过保险库文件的提交，新的在前。 */
@@ -706,7 +753,7 @@ export const api = {
   /** 恢复某个历史版本：本地被替换，同时在仓库里生成一个新提交。 */
   async gitSyncRestore(commit: string): Promise<GitSyncOutcome> {
     if (!isDesktop) throw new Error(t('演示模式没有同步'))
-    return invoke<GitSyncOutcome>('git_sync_restore', { commit })
+    return localizeOutcome(await invoke<GitSyncOutcome>('git_sync_restore', { commit }))
   },
   /* ------------------------------------------------------- Windows Hello */
 
@@ -714,7 +761,8 @@ export const api = {
     if (!isDesktop) {
       return { available: false, configured: false, detail: t('演示模式不支持 Windows Hello') }
     }
-    return invoke<HelloStatus>('hello_status')
+    const st = await invoke<HelloStatus>('hello_status')
+    return { ...st, detail: translateBackendMessage(st.detail) }
   },
 
   /** 开启：Rust 侧先用主密码校验身份，再弹 Hello 对话框，最后封存文件密钥。 */
@@ -784,9 +832,9 @@ export const api = {
 function normalizeHelloError(e: unknown): HelloErrorInfo {
   if (e && typeof e === 'object' && 'code' in e) {
     const o = e as { code?: unknown; message?: unknown }
-    return { code: String(o.code ?? 'failed'), message: String(o.message ?? '') }
+    return { code: String(o.code ?? 'failed'), message: translateBackendMessage(String(o.message ?? '')) }
   }
-  return { code: 'failed', message: String(e) }
+  return { code: 'failed', message: typeof e === 'string' ? translateBackendMessage(e) : String(e) }
 }
 
 export function isHelloError(e: unknown): e is HelloErrorInfo {
