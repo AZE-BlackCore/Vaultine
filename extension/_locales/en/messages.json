@@ -1,0 +1,11 @@
+{
+  "extName": {
+    "message": "Vaultine"
+  },
+  "extActionTitle": {
+    "message": "Vaultine"
+  },
+  "extDescription": {
+    "message": "Fill logins from your local Vaultine vault and generate strong passwords. Passwords never leave your device."
+  }
+}

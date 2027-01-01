@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { isDesktop } from '../api'
 import { APP_VERSION } from '../version'
+import { t } from '../i18n'
 
 interface Props {
   exists: boolean
@@ -48,7 +49,7 @@ export default function LockScreen({
         </svg>
       </div>
       <h1>Vaultine</h1>
-      <div className="sub">本地优先的密码保险库</div>
+      <div className="sub">{t("本地优先的密码保险库")}</div>
 
       <div className="lock-card">
         <div className="vault-pick">
@@ -62,13 +63,13 @@ export default function LockScreen({
             <span className="vault-name" style={{ fontSize: 12 }}>{fileName}</span>
             <span className="vault-path">Argon2id · ChaCha20-Poly1305</span>
           </div>
-          <span className="chev">{isDesktop ? '▾' : '演示'}</span>
+          <span className="chev">{isDesktop ? '▾' : t("演示")}</span>
         </div>
 
         <div className="pw-wrap">
           <input
             type={visible ? 'text' : 'password'}
-            placeholder={exists ? '输入主密码解锁' : '设置主密码（至少 8 位）'}
+            placeholder={exists ? t("输入主密码解锁") : t("设置主密码（至少 8 位）")}
             autoComplete="off"
             /* 锁屏是「一进来就打字」的界面：热键唤出和启动都直接落在这一格，省一次 Tab */
             autoFocus
@@ -88,7 +89,7 @@ export default function LockScreen({
         </div>
 
         <button className="lock-btn" onClick={submit} disabled={busy || !ready}>
-          {!ready ? '正在读取保险库…' : busy ? '正在派生密钥…' : exists ? '解锁' : '创建保险库'}
+          {!ready ? t("正在读取保险库…") : busy ? t("正在派生密钥…") : exists ? t("解锁") : t("创建保险库")}
         </button>
         {helloReady && (
           <button className="bio-btn" onClick={onHelloUnlock} disabled={busy || !ready}>
@@ -96,7 +97,7 @@ export default function LockScreen({
               <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" />
               <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v2" />
             </svg>
-            <span>使用 Windows Hello 解锁</span>
+            <span>{t("使用 Windows Hello 解锁")}</span>
           </button>
         )}
         {error && (
@@ -105,11 +106,11 @@ export default function LockScreen({
       </div>
 
       <div className="lock-foot">
-        <span>数据仅存本机</span>
+        <span>{t("数据仅存本机")}</span>
         <span className="sep" />
-        <span>无云端依赖</span>
+        <span>{t("无云端依赖")}</span>
         <span className="sep" />
-        <span>主密码永不离开设备</span>
+        <span>{t("主密码永不离开设备")}</span>
         <span className="sep" />
         <span>v{APP_VERSION}</span>
       </div>

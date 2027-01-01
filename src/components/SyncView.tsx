@@ -3,6 +3,7 @@ import { api, isDesktop } from '../api'
 import { relTime } from '../format'
 import type { SyncOutcome, SyncStatus } from '../types'
 import GitSyncView from './GitSyncView'
+import { t } from '../i18n'
 
 interface Props {
   onToast: (msg: string) => void
@@ -19,11 +20,11 @@ const emptyForm = {
 }
 
 /** 与 Rust 侧 `AUTO_MINUTES_CHOICES` 一致：只给固定几档，别让人填 1 分钟打服务端 */
-const AUTO_CHOICES = [
-  { m: 0, label: '关闭（只手动）' },
-  { m: 15, label: '每 15 分钟' },
-  { m: 30, label: '每 30 分钟' },
-  { m: 60, label: '每 1 小时' },
+const autoChoices = (): { m: number; label: string }[] => [
+  { m: 0, label: t('关闭（只手动）') },
+  { m: 15, label: t('每 15 分钟') },
+  { m: 30, label: t('每 30 分钟') },
+  { m: 60, label: t('每 1 小时') },
 ]
 
 /**
@@ -68,11 +69,11 @@ export default function SyncView({ onToast }: Props) {
             void load()
           }),
           listen<string>('sync-auto-failed', (e) => {
-            setErr(`自动同步失败：${e.payload}`)
+            setErr(t("自动同步失败：{0}", [e.payload]))
             void load()
           }),
           listen<string>('sync-attention', (e) => {
-            onToast(e.payload || '自动同步遇到冲突，已暂停')
+            onToast(e.payload || t("自动同步遇到冲突，已暂停"))
             void load()
           }),
         ]),
@@ -131,7 +132,7 @@ export default function SyncView({ onToast }: Props) {
       const s = await api.syncSaveConfig(payload(form.password ? form.password : null))
       setStatus(s)
       setEditing(false)
-      onToast('同步配置已保存')
+      onToast(t("同步配置已保存"))
     } catch (e) {
       setErr(String(e))
     } finally {
@@ -146,10 +147,10 @@ export default function SyncView({ onToast }: Props) {
       const o = await api.syncNow(direction)
       setOutcome(o)
       await load()
-      if (o.action === 'uploaded') onToast('已上传到远端')
-      else if (o.action === 'downloaded') onToast('已从远端下载，旧库留在历史版本')
+      if (o.action === 'uploaded') onToast(t("已上传到远端"))
+      else if (o.action === 'downloaded') onToast(t("已从远端下载，旧库留在历史版本"))
       else if (o.action === 'merged') onToast(o.reason)
-      else if (o.action === 'up_to_date') onToast('两边一致，无需同步')
+      else if (o.action === 'up_to_date') onToast(t("两边一致，无需同步"))
     } catch (e) {
       setErr(String(e))
       await load()
@@ -164,8 +165,8 @@ export default function SyncView({ onToast }: Props) {
     try {
       const s = await api.syncSetAuto(minutes)
       setStatus(s)
-      if (minutes === 0) onToast('已改为只手动同步')
-      else onToast(`已开启自动同步：每 ${minutes} 分钟`)
+      if (minutes === 0) onToast(t("已改为只手动同步"))
+      else onToast(t("已开启自动同步：每 {0} 分钟", [minutes]))
     } catch (e) {
       setErr(String(e))
     } finally {
@@ -182,7 +183,7 @@ export default function SyncView({ onToast }: Props) {
       setEditing(false)
       setOutcome(null)
       setForm(emptyForm)
-      onToast('已断开同步，远端文件保持原样未动')
+      onToast(t("已断开同步，远端文件保持原样未动"))
     } catch (e) {
       setErr(String(e))
     } finally {
@@ -193,8 +194,8 @@ export default function SyncView({ onToast }: Props) {
   if (!isDesktop) {
     return (
       <div className="view show">
-        <div className="page-title">同步</div>
-        <div className="page-sub">演示模式没有同步：加密与网络都在桌面端完成</div>
+        <div className="page-title">{t("同步")}</div>
+        <div className="page-sub">{t("演示模式没有同步：加密与网络都在桌面端完成")}</div>
       </div>
     )
   }
@@ -204,28 +205,25 @@ export default function SyncView({ onToast }: Props) {
 
   return (
     <div className="view show">
-      <div className="page-title">同步</div>
+      <div className="page-title">{t("同步")}</div>
       <div className="page-sub">
-        只上传加密后的 <code>.vault</code> 文件：远端拿到的和磁盘上完全一样，没有主密码就是一堆随机数据
-      </div>
+        {t("只上传加密后的")}<code>.vault</code> {t("文件：远端拿到的和磁盘上完全一样，没有主密码就是一堆随机数据")}</div>
 
-      <div className="gen-tabs" role="tablist" aria-label="同步方式">
+      <div className="gen-tabs" role="tablist" aria-label={t("同步方式")}>
         <button
           className={tab === 'webdav' ? 'gen-tab on' : 'gen-tab'}
           role="tab"
           aria-selected={tab === 'webdav'}
           onClick={() => setTab('webdav')}
         >
-          WebDAV / 坚果云
-        </button>
+          {t("WebDAV / 坚果云")}</button>
         <button
           className={tab === 'git' ? 'gen-tab on' : 'gen-tab'}
           role="tab"
           aria-selected={tab === 'git'}
           onClick={() => setTab('git')}
         >
-          Git 仓库（GitCode / GitHub）
-        </button>
+          {t("Git 仓库（GitCode / GitHub）")}</button>
       </div>
 
       {tab === 'git' ? (
@@ -234,19 +232,16 @@ export default function SyncView({ onToast }: Props) {
         <>
       {conflict && outcome && (
         <div className="card sync-conflict">
-          <div className="sync-conflict-title">需要你决定方向</div>
+          <div className="sync-conflict-title">{t("需要你决定方向")}</div>
           <p>{outcome.reason}</p>
           <div className="sync-actions">
             <button className="btn-primary" disabled={busy !== null} onClick={() => void runSync('upload')}>
-              以本地为准，覆盖远端
-            </button>
+              {t("以本地为准，覆盖远端")}</button>
             <button className="ghost-btn" disabled={busy !== null} onClick={() => void runSync('download')}>
-              以远端为准，覆盖本地
-            </button>
+              {t("以远端为准，覆盖本地")}</button>
           </div>
           <p className="sync-note">
-            覆盖本地前会自动留一份历史版本；覆盖远端的那一版就此消失，无法从本软恢复。
-          </p>
+            {t("覆盖本地前会自动留一份历史版本；覆盖远端的那一版就此消失，无法从本软恢复。")}</p>
         </div>
       )}
 
@@ -256,36 +251,36 @@ export default function SyncView({ onToast }: Props) {
             <div className="sec-label" style={{ marginBottom: 12 }}>
               WebDAV
               <span className={status.https ? 'sync-badge ok' : 'sync-badge warn'}>
-                {status.https ? 'HTTPS' : '明文 HTTP'}
+                {status.https ? 'HTTPS' : t("明文 HTTP")}
               </span>
             </div>
             <div className="sync-row">
-              <span className="k">目录</span>
+              <span className="k">{t("目录")}</span>
               <span className="v mono">{status.base_url}</span>
             </div>
             <div className="sync-row">
-              <span className="k">账号</span>
+              <span className="k">{t("账号")}</span>
               <span className="v">
                 {status.username}
-                <span className="sync-dim">{status.has_password ? ' · 密码已保存' : ' · 未保存密码'}</span>
+                <span className="sync-dim">{status.has_password ? t(" · 密码已保存") : t(" · 未保存密码")}</span>
               </span>
             </div>
             <div className="sync-row">
-              <span className="k">远端文件</span>
+              <span className="k">{t("远端文件")}</span>
               <span className="v mono">{status.remote_path}</span>
             </div>
             <div className="sync-row">
-              <span className="k">上次同步</span>
+              <span className="k">{t("上次同步")}</span>
               <span className="v">
-                {status.last_synced_at ? relTime(status.last_synced_at) : <span className="sync-dim">从未同步</span>}
+                {status.last_synced_at ? relTime(status.last_synced_at) : <span className="sync-dim">{t("从未同步")}</span>}
                 {status.local_revision !== null && (
-                  <span className="sync-dim"> · 本地第 {status.local_revision} 版</span>
+                  <span className="sync-dim"> {t("· 本地第")}{status.local_revision} {t("版")}</span>
                 )}
               </span>
             </div>
             {status.last_sync_remote && (
               <div className="sync-row">
-                <span className="k">远端记录</span>
+                <span className="k">{t("远端记录")}</span>
                 <span className="v mono sync-dim">
                   {status.last_sync_remote.len} B
                   {status.last_sync_remote.etag ? ` · ${status.last_sync_remote.etag.slice(0, 12)}` : ''}
@@ -294,63 +289,54 @@ export default function SyncView({ onToast }: Props) {
             )}
 
             <div className="sync-row">
-              <span className="k">自动同步</span>
+              <span className="k">{t("自动同步")}</span>
               <span className="v">
                 <select
                   value={status.auto_minutes}
                   disabled={busy !== null}
                   onChange={(e) => void onSetAuto(Number(e.target.value))}
-                  aria-label="自动同步间隔"
+                  aria-label={t("自动同步间隔")}
                 >
-                  {AUTO_CHOICES.map((c) => (
+                  {autoChoices().map((c) => (
                     <option key={c.m} value={c.m}>
                       {c.label}
                     </option>
                   ))}
                 </select>
-                {status.auto_paused && <span className="sync-dim"> · 因冲突已暂停，手动同步一次后恢复</span>}
+                {status.auto_paused && <span className="sync-dim"> {t("· 因冲突已暂停，手动同步一次后恢复")}</span>}
               </span>
             </div>
 
             <div className="sync-actions">
               <button className="btn-primary" disabled={busy !== null} onClick={() => void runSync('auto')}>
-                {busy === 'sync' ? '同步中…' : '立即同步'}
+                {busy === 'sync' ? t("同步中…") : t("立即同步")}
               </button>
               <button className="ghost-btn" disabled={busy !== null} onClick={startEdit}>
-                修改配置
-              </button>
+                {t("修改配置")}</button>
               <button className="ghost-btn" disabled={busy !== null} onClick={() => void onDisconnect()}>
-                断开
-              </button>
+                {t("断开")}</button>
             </div>
           </div>
 
           <div className="card">
-            <div className="sec-label" style={{ marginBottom: 10 }}>怎么同步的</div>
+            <div className="sec-label" style={{ marginBottom: 10 }}>{t("怎么同步的")}</div>
             <p className="sync-note">
-              整份文件对比，不做条目级合并。同步前先看两边的版本号与文件指纹：
-              只有一边变就推/拉那一边；两边都变就停下来让你选方向，不会自动覆盖。
-              另外「断开」只删本机配置，不会删远端文件。
-            </p>
+              {t("整份文件对比，不做条目级合并。同步前先看两边的版本号与文件指纹： 只有一边变就推/拉那一边；两边都变就停下来让你选方向，不会自动覆盖。 另外「断开」只删本机配置，不会删远端文件。")}</p>
             <p className="sync-note">
-              自动同步由后台线程按间隔执行，程序退到托盘、锁屏或窗口最小化都照跑；它只搬密文，
-              所以锁着也能同步。撞上两边都改过的冲突会暂停并提示，等你手动选一次方向再继续。
-            </p>
+              {t("自动同步由后台线程按间隔执行，程序退到托盘、锁屏或窗口最小化都照跑；它只搬密文， 所以锁着也能同步。撞上两边都改过的冲突会暂停并提示，等你手动选一次方向再继续。")}</p>
             <p className="sync-note">
-              自动同步只在程序运行时生效：开机自启关闭、程序完全退出期间改动不会上传，
-              下次启动后的第一个周期才补上。
-            </p>
+              {t("自动同步只在程序运行时生效：开机自启关闭、程序完全退出期间改动不会上传， 下次启动后的第一个周期才补上。")}</p>
           </div>
         </>
       ) : (
         <div className="card">
           <div className="sec-label" style={{ marginBottom: 12 }}>
-            {status?.configured ? '修改 WebDAV 配置' : '配置 WebDAV'}
+            {status?.configured ? t("修改 WebDAV 配置") : t("配置 WebDAV")}
           </div>
 
           <div className="sync-form">
             <label>
-              <span>目录地址</span>
+              <span>{t("目录地址")}</span>
               <input
                 value={form.base_url}
                 placeholder="https://dav.jianguoyun.com/dav/Vaultine"
@@ -359,26 +345,26 @@ export default function SyncView({ onToast }: Props) {
               />
             </label>
             <label>
-              <span>用户名</span>
+              <span>{t("用户名")}</span>
               <input
                 value={form.username}
-                placeholder="通常是邮箱"
+                placeholder={t("通常是邮箱")}
                 disabled={busy !== null}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
               />
             </label>
             <label>
-              <span>应用密码</span>
+              <span>{t("应用密码")}</span>
               <input
                 type="password"
                 value={form.password}
-                placeholder={status?.has_password ? '已保存，留空表示不修改' : '坚果云这类服务要单独生成应用密码'}
+                placeholder={status?.has_password ? t("已保存，留空表示不修改") : t("坚果云这类服务要单独生成应用密码")}
                 disabled={busy !== null}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
               />
             </label>
             <label>
-              <span>远端文件名</span>
+              <span>{t("远端文件名")}</span>
               <input
                 value={form.remote_path}
                 placeholder="personal.vault"
@@ -390,29 +376,26 @@ export default function SyncView({ onToast }: Props) {
             <div className="sync-check" onClick={() => setForm({ ...form, allow_insecure: !form.allow_insecure })}>
               <span className={form.allow_insecure ? 'box on' : 'box'} />
               <span>
-                允许明文 HTTP
-                <em>仅内网自建 DAV 才需要。开启后密码与文件在局域网里是明文传输。</em>
+                {t("允许明文 HTTP")}<em>{t("仅内网自建 DAV 才需要。开启后密码与文件在局域网里是明文传输。")}</em>
               </span>
             </div>
           </div>
 
           <div className="sync-actions">
             <button className="btn-primary" disabled={busy !== null} onClick={() => void onSave()}>
-              {busy === 'save' ? '保存中…' : '保存并启用'}
+              {busy === 'save' ? t("保存中…") : t("保存并启用")}
             </button>
             <button className="ghost-btn" disabled={busy !== null} onClick={() => void onTest()}>
-              {busy === 'test' ? '测试中…' : '测试连接'}
+              {busy === 'test' ? t("测试中…") : t("测试连接")}
             </button>
             {status?.configured && (
               <button className="ghost-btn" disabled={busy !== null} onClick={() => setEditing(false)}>
-                取消
-              </button>
+                {t("取消")}</button>
             )}
           </div>
 
           <p className="sync-note">
-            密码用 Windows DPAPI 加密后存在本机，绑定当前用户；换 Windows 账号或把配置拷到别的机器都解不开。
-          </p>
+            {t("密码用 Windows DPAPI 加密后存在本机，绑定当前用户；换 Windows 账号或把配置拷到别的机器都解不开。")}</p>
         </div>
       )}
 

@@ -1,13 +1,14 @@
 import { api } from './api'
+import { t } from './i18n'
 
 export function relTime(unixSecs: number): string {
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSecs)
-  if (diff < 60) return '刚刚'
-  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`
-  if (diff < 86_400) return `${Math.floor(diff / 3600)} 小时前`
-  if (diff < 86_400 * 30) return `${Math.floor(diff / 86_400)} 天前`
-  if (diff < 86_400 * 365) return `${Math.floor(diff / 86_400 / 30)} 个月前`
-  return `${Math.floor(diff / 86_400 / 365)} 年前`
+  if (diff < 60) return t("刚刚")
+  if (diff < 3600) return t("{0} 分钟前", [Math.floor(diff / 60)])
+  if (diff < 86_400) return t("{0} 小时前", [Math.floor(diff / 3600)])
+  if (diff < 86_400 * 30) return t("{0} 天前", [Math.floor(diff / 86_400)])
+  if (diff < 86_400 * 365) return t("{0} 个月前", [Math.floor(diff / 86_400 / 30)])
+  return t("{0} 年前", [Math.floor(diff / 86_400 / 365)])
 }
 
 export function daysSince(unixSecs: number): number {
@@ -33,7 +34,7 @@ export function avatarStyle(title: string): { background: string; text: string }
 }
 
 export function strengthLabel(level: number): string {
-  return ['空', '弱', '一般', '良好', '强'][Math.max(0, Math.min(4, level))]
+  return [t("空"), t("弱"), t("一般"), t("良好"), t("强")][Math.max(0, Math.min(4, level))]
 }
 
 /**

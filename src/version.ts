@@ -6,8 +6,15 @@ export const APP_BUILD: string = __APP_BUILD__
 
 export const APP_NAME = 'Vaultine'
 
-export const APP_TAGLINE = '本地优先的密码管理器'
+export function appTagline(): string {
+  return t('本地优先的密码管理器')
+}
+
+import { t } from './i18n'
 
 /** 界面上重复出现的一句话定位，改这里一处即可 */
-export const APP_BLURB =
-  '整个保险库就是磁盘上的一个加密文件：主密码在本机经 Argon2id 派生解锁密钥，条目用 ChaCha20-Poly1305 加密。没有账号体系，也没有云端数据库，同步只是整份密文在设备之间对传。'
+export function appBlurb(): string {
+  return t(
+    '整个保险库就是磁盘上的一个加密文件：主密码在本机经 Argon2id 派生解锁密钥，条目用 ChaCha20-Poly1305 加密。没有账号体系，也没有云端数据库，同步只是整份密文在设备之间对传。',
+  )
+}

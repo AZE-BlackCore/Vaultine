@@ -1,5 +1,6 @@
 import type { EntryPreview } from '../types'
 import { avatarStyle, relTime } from '../format'
+import { t } from '../i18n'
 
 interface Props {
   title: string
@@ -25,17 +26,17 @@ export default function EntryList({ title, entries, activeId, onSelect }: Props)
       <div className="list-head">
         <h2>
           <span>{title}</span>
-          <em>{entries.length} 项</em>
+          <em>{entries.length} {t("项")}</em>
         </h2>
         <div className="sort">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M4 6h16M6 12h12M9 18h6" />
           </svg>
-          <span>最近修改</span>
+          <span>{t("最近修改")}</span>
         </div>
       </div>
       <div className="scroller">
-        {entries.length === 0 && <div className="empty">没有匹配的条目</div>}
+        {entries.length === 0 && <div className="empty">{t("没有匹配的条目")}</div>}
         {entries.map((e) => {
           const av = avatarStyle(e.title)
           return (
@@ -55,8 +56,8 @@ export default function EntryList({ title, entries, activeId, onSelect }: Props)
                   {e.username} {e.url ? `· ${e.url}` : ''}
                 </div>
                 <div className="e-tags">
-                  {e.tags.map((t) => (
-                    <span className="mini-tag" key={t}>{t}</span>
+                  {e.tags.map((tg) => (
+                    <span className="mini-tag" key={tg}>{tg}</span>
                   ))}
                 </div>
               </div>

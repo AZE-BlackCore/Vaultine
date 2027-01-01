@@ -29,6 +29,8 @@ import type {
   VaultMeta,
   VaultStatus,
 } from './types'
+import { t } from './i18n'
+import { translateBackendMessage } from './i18n/errors'
 
 export const isDesktop =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
@@ -42,7 +44,53 @@ async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T
     const mod = await import('@tauri-apps/api/core')
     invokeRef = mod.invoke as InvokeFn
   }
-  return invokeRef<T>(cmd, args)
+  try {
+    return await invokeRef<T>(cmd, args)
+  } catch (e) {
+    throw localizeThrown(e)
+  }
+}
+
+/** 英文界面下把后端抛出的中文错误转成英文；中文界面原样抛出，不改变调用方的分支逻辑。 */
+function localizeThrown(e: unknown): unknown {
+  if (typeof e === 'string') {
+    const msg = translateBackendMessage(e)
+    return msg === e ? e : new Error(msg)
+  }
+  if (e && typeof e === 'object') {
+    const o = e as Record<string, unknown>
+    if (typeof o.message === 'string') {
+      const msg = translateBackendMessage(o.message)
+      if (msg !== o.message) return { ...o, message: msg }
+    }
+  }
+  return e
+}
+
+const tr = (s: string | null | undefined): string | null | undefined =>
+  typeof s === 'string' ? translateBackendMessage(s) : s
+
+function localizeSyncStatus(st: SyncStatus): SyncStatus {
+  return st.last_error ? { ...st, last_error: tr(st.last_error) ?? null } : st
+}
+
+function localizeGitSyncStatus(st: GitSyncStatus): GitSyncStatus {
+  return st.last_error ? { ...st, last_error: tr(st.last_error) ?? null } : st
+}
+
+function localizeOutcome<T extends { reason: string }>(o: T): T {
+  return { ...o, reason: translateBackendMessage(o.reason) }
+}
+
+function localizeHotkeyStatus(st: HotkeyStatus): HotkeyStatus {
+  return st.message ? { ...st, message: translateBackendMessage(st.message) } : st
+}
+
+function localizeHealth(r: HealthReport): HealthReport {
+  return {
+    ...r,
+    issues: r.issues.map((i) => ({ ...i, reason: translateBackendMessage(i.reason) })),
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -77,61 +125,61 @@ function seedEntries(): Entry[] {
   })
 
   return [
-    mk('m1', 'GitHub', 'dev@vaultine.io', 'gH7$kq2!Pz9#Lw4xVb', 'github.com', ['开发'], {
+    mk('m1', 'GitHub', 'dev@vaultine.io', 'gH7$kq2!Pz9#Lw4xVb', 'github.com', [t("开发")], {
       favorite: true,
       totp_secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
-      note: '已开启 2FA，恢复码保存在安全笔记中。',
+      note: t("已开启 2FA，恢复码保存在安全笔记中。"),
       updated_at: base - 7_200,
     }),
-    mk('m2', 'AWS Console', 'admin@vaultine.io', 'Kx9!mQr4#Tz7@Wp2Ld', 'console.aws.amazon.com', ['云服务', '开发'], {
+    mk('m2', 'AWS Console', 'admin@vaultine.io', 'Kx9!mQr4#Tz7@Wp2Ld', 'console.aws.amazon.com', [t("云服务"), t("开发")], {
       favorite: true,
       totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
-      note: '生产环境，需配合硬件密钥登录。',
+      note: t("生产环境，需配合硬件密钥登录。"),
       updated_at: base - 86_400,
     }),
-    mk('m3', 'Figma', 'design@vaultine.io', 'Fig#2024!Team$Core8', 'figma.com', ['开发'], {
-      note: '团队空间成员账号。',
+    mk('m3', 'Figma', 'design@vaultine.io', 'Fig#2024!Team$Core8', 'figma.com', [t("开发")], {
+      note: t("团队空间成员账号。"),
       updated_at: base - 86_400 * 3,
     }),
-    mk('m4', '支付宝', '138****6721', 'abc1234', 'alipay.com', ['金融', '个人'], {
-      note: '建议尽快更换为强密码。',
+    mk('m4', t("支付宝"), '138****6721', 'abc1234', 'alipay.com', [t("金融"), t("个人")], {
+      note: t("建议尽快更换为强密码。"),
       updated_at: base - 86_400 * 8,
     }),
-    mk('m5', '招商银行', '6225****8310', 'Cmb@8810#Secure', 'cmbchina.com', ['金融'], {
-      note: '网银登录密码，请勿与支付密码相同。',
+    mk('m5', t("招商银行"), '6225****8310', 'Cmb@8810#Secure', 'cmbchina.com', [t("金融")], {
+      note: t("网银登录密码，请勿与支付密码相同。"),
       updated_at: base - 86_400 * 413,
     }),
-    mk('m6', 'Notion', 'me@vaultine.io', 'Nt7&vBq3!Hs9$Rd1', 'notion.so', ['个人'], {
+    mk('m6', 'Notion', 'me@vaultine.io', 'Nt7&vBq3!Hs9$Rd1', 'notion.so', [t("个人")], {
       favorite: true,
       totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
-      note: '个人知识库主账号。',
+      note: t("个人知识库主账号。"),
       updated_at: base - 86_400 * 5,
     }),
-    mk('m7', 'Cloudflare', 'ops@vaultine.io', 'Cf5^jLm8@Uv2#Kn6', 'dash.cloudflare.com', ['云服务', '开发'], {
+    mk('m7', 'Cloudflare', 'ops@vaultine.io', 'Cf5^jLm8@Uv2#Kn6', 'dash.cloudflare.com', [t("云服务"), t("开发")], {
       totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
-      note: 'API Token 单独存于自定义字段。',
+      note: t("API Token 单独存于自定义字段。"),
       updated_at: base - 86_400 * 7,
     }),
-    mk('m8', 'NAS WebDAV', 'vaultuser', 'nas#Storage2023', '192.168.1.12:5005', ['云服务'], {
-      note: '群晖 WebDAV 服务，仅内网可访问。',
+    mk('m8', 'NAS WebDAV', 'vaultuser', 'nas#Storage2023', '192.168.1.12:5005', [t("云服务")], {
+      note: t("群晖 WebDAV 服务，仅内网可访问。"),
       updated_at: base - 86_400 * 388,
     }),
-    mk('m9', '微信', 'wxid_vaultine', 'abc1234', 'weixin.qq.com', ['个人'], {
-      note: '与其他条目重复使用同一密码。',
+    mk('m9', t("微信"), 'wxid_vaultine', 'abc1234', 'weixin.qq.com', [t("个人")], {
+      note: t("与其他条目重复使用同一密码。"),
       updated_at: base - 86_400 * 21,
     }),
-    mk('m10', 'SSH 跳板机', 'deploy@10.0.3.7', 'ssh-ed25519-key-material', '10.0.3.7:22', ['开发'], {
+    mk('m10', t("SSH 跳板机"), 'deploy@10.0.3.7', 'ssh-ed25519-key-material', '10.0.3.7:22', [t("开发")], {
       favorite: true,
-      note: '内嵌加密私钥 prod_ed25519。',
+      note: t("内嵌加密私钥 prod_ed25519。"),
       updated_at: base - 86_400 * 14,
     }),
-    mk('m11', 'Google', 'me@gmail.com', 'Gg8$Lp2!Wq7#Zx5m', 'accounts.google.com', ['个人', '云服务'], {
+    mk('m11', 'Google', 'me@gmail.com', 'Gg8$Lp2!Wq7#Zx5m', 'accounts.google.com', [t("个人"), t("云服务")], {
       totp_secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
-      note: '已启用两步验证。',
+      note: t("已启用两步验证。"),
       updated_at: base - 86_400 * 30,
     }),
-    mk('m12', '路由器管理', 'root', 'admin888', '192.168.1.1', ['个人'], {
-      note: '默认密码，务必修改。',
+    mk('m12', t("路由器管理"), 'root', 'admin888', '192.168.1.1', [t("个人")], {
+      note: t("默认密码，务必修改。"),
       updated_at: base - 86_400 * 730,
     }),
   ]
@@ -231,7 +279,7 @@ function mockHealth(): HealthReport {
         kind: isCommon ? 'common' : 'weak',
         entry_id: e.id,
         title: e.title,
-        reason: isCommon ? '使用了公开字典里的常见口令' : `强度不足：${e.password.length} 位、约 ${bits} bit`,
+        reason: isCommon ? t("使用了公开字典里的常见口令") : t("强度不足：{0} 位、约 {1} bit", [e.password.length, bits]),
       })
     }
     if ((counts.get(e.password) ?? 0) > 1) {
@@ -242,7 +290,7 @@ function mockHealth(): HealthReport {
         kind: 'reused',
         entry_id: e.id,
         title: e.title,
-        reason: `与另外 ${(counts.get(e.password) ?? 1) - 1} 个条目重复使用同一密码`,
+        reason: t("与另外 {0} 个条目重复使用同一密码", [(counts.get(e.password) ?? 1) - 1]),
       })
     } else if (e.password.length >= 4 && (stems.get(stemOf(e.password))?.size ?? 0) > 1) {
       similar += 1
@@ -252,14 +300,14 @@ function mockHealth(): HealthReport {
         kind: 'similar',
         entry_id: e.id,
         title: e.title,
-        reason: '与其他条目只差几个字符（同根词干），改一处就能猜到另一处',
+        reason: t("与其他条目只差几个字符（同根词干），改一处就能猜到另一处"),
       })
     }
     const age = Math.floor((now() - e.updated_at) / 86_400)
     if (age > 365) {
       stale += 1
       flags.push('stale')
-      issues.push({ level: 'medium', kind: 'stale', entry_id: e.id, title: e.title, reason: `上次更新于 ${age} 天前` })
+      issues.push({ level: 'medium', kind: 'stale', entry_id: e.id, title: e.title, reason: t("上次更新于 {0} 天前", [age]) })
     }
     if (/^http:\/\//i.test(e.url.trim())) {
       insecure += 1
@@ -269,7 +317,7 @@ function mockHealth(): HealthReport {
         kind: 'http',
         entry_id: e.id,
         title: e.title,
-        reason: '网站使用明文 HTTP，密码可能在传输途中被截获',
+        reason: t("网站使用明文 HTTP，密码可能在传输途中被截获"),
       })
     }
 
@@ -317,7 +365,7 @@ function mockBreach(): BreachReport {
 }
 
 const mockMeta = (): VaultMeta => ({
-  path: '演示模式 · 未连接桌面端',
+  path: t("演示模式 · 未连接桌面端"),
   version: 1,
   revision: 7,
   kdf: { m_cost: 65536, t_cost: 3, p: 4 },
@@ -372,7 +420,7 @@ export const api = {
 
   async unlock(password: string): Promise<VaultMeta> {
     if (!isDesktop) {
-      if (password.length < 4) throw new Error('演示模式下请输入至少 4 位密码')
+      if (password.length < 4) throw new Error(t('演示模式下请输入至少 4 位密码'))
       mockUnlocked = true
       return mockMeta()
     }
@@ -409,7 +457,7 @@ export const api = {
   async get(id: string): Promise<Entry> {
     if (!isDesktop) {
       const found = store().find((e) => e.id === id)
-      if (!found) throw new Error('找不到条目')
+      if (!found) throw new Error(t('找不到条目'))
       return { ...found }
     }
     return invoke<Entry>('get_entry', { id })
@@ -455,7 +503,7 @@ export const api = {
   async toggleFavorite(id: string): Promise<boolean> {
     if (!isDesktop) {
       const e = store().find((x) => x.id === id)
-      if (!e) throw new Error('找不到条目')
+      if (!e) throw new Error(t('找不到条目'))
       e.favorite = !e.favorite
       return e.favorite
     }
@@ -468,8 +516,8 @@ export const api = {
       if (!e?.totp_secret) return null
       const period = 30
       const remaining = period - (Math.floor(Date.now() / 1000) % period)
-      const t = Math.floor(Date.now() / 30000)
-      const code = String((812455 + t * 137) % 1_000_000).padStart(6, '0')
+      const slot = Math.floor(Date.now() / 30000)
+      const code = String((812455 + slot * 137) % 1_000_000).padStart(6, '0')
       return { code, remaining }
     }
     return invoke<TotpCode | null>('totp_code', { id })
@@ -477,7 +525,7 @@ export const api = {
 
   async health(): Promise<HealthReport> {
     if (!isDesktop) return mockHealth()
-    return invoke<HealthReport>('vault_health')
+    return localizeHealth(await invoke<HealthReport>('vault_health'))
   },
 
   /** 泄露检测：真机才会真的联网，demo 用固定几条假命中演示交互 */
@@ -511,13 +559,13 @@ export const api = {
    * 界面必须照实提示，不能假装成功。
    */
   async setHotkey(spec: string): Promise<HotkeyStatus> {
-    if (!isDesktop) return { spec, registered: false, message: '演示模式没有系统热键' }
-    return invoke<HotkeyStatus>('set_hotkey', { spec })
+    if (!isDesktop) return { spec, registered: false, message: t('演示模式没有系统热键') }
+    return localizeHotkeyStatus(await invoke<HotkeyStatus>('set_hotkey', { spec }))
   },
 
   async hotkeyStatus(): Promise<HotkeyStatus> {
-    if (!isDesktop) return { spec: '', registered: false, message: '演示模式没有系统热键' }
-    return invoke<HotkeyStatus>('hotkey_status')
+    if (!isDesktop) return { spec: '', registered: false, message: t('演示模式没有系统热键') }
+    return localizeHotkeyStatus(await invoke<HotkeyStatus>('hotkey_status'))
   },
 
   /**
@@ -550,7 +598,7 @@ export const api = {
    */
   async changePassword(oldPassword: string, newPassword: string): Promise<void> {
     if (!isDesktop) {
-      if (oldPassword.length < 4) throw new Error('旧密码不正确')
+      if (oldPassword.length < 4) throw new Error(t('旧密码不正确'))
       return
     }
     // 该命令在 Rust 侧声明 rename_all = "snake_case"，参数键名必须用下划线形式
@@ -572,7 +620,7 @@ export const api = {
    * 换密码之前的那一版，内存里的密钥不一定还能开它。
    */
   async restoreBackup(name: string): Promise<void> {
-    if (!isDesktop) throw new Error('演示模式没有历史版本')
+    if (!isDesktop) throw new Error(t('演示模式没有历史版本'))
     await invoke('restore_backup', { name })
   },
 
@@ -583,7 +631,7 @@ export const api = {
    * 不是文件坏了。演示模式没有历史版本，直接给一条提示。
    */
   async previewBackup(name: string): Promise<EntryPreview[]> {
-    if (!isDesktop) throw new Error('演示模式没有历史版本')
+    if (!isDesktop) throw new Error(t('演示模式没有历史版本'))
     return invoke<EntryPreview[]>('backup_preview', { name })
   },
 
@@ -592,7 +640,7 @@ export const api = {
    * `includeSecrets=false` 时后端不会把密码与 TOTP 写进文件。
    */
   async exportEntries(format: 'csv' | 'json', includeSecrets: boolean, path: string): Promise<number> {
-    if (!isDesktop) throw new Error('演示模式不支持导出')
+    if (!isDesktop) throw new Error(t('演示模式不支持导出'))
     return invoke<number>('export_entries', { format, include_secrets: includeSecrets, path })
   },
 
@@ -601,7 +649,7 @@ export const api = {
    * `source` 是识别结果，界面据此显示「这份文件被当成什么处理了」。
    */
   async importFile(path: string): Promise<ImportReport> {
-    if (!isDesktop) throw new Error('演示模式不支持导入')
+    if (!isDesktop) throw new Error(t('演示模式不支持导入'))
     return invoke<ImportReport>('import_file', { path })
   },
 
@@ -636,84 +684,85 @@ export const api = {
   /* ---------------------------------------------------------------- 同步 */
 
   async syncStatus(): Promise<SyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<SyncStatus>('sync_status')
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_status'))
   },
 
   /** 保存配置。密码为 `null` 时沿用已存的那个，为 `''` 时清除。 */
   async syncSaveConfig(config: SyncConfigInput): Promise<SyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<SyncStatus>('sync_save_config', { config })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_save_config', { config }))
   },
 
   /** 只测连通性，不保存。返回一句可展示的成功文案。 */
   async syncTest(config: SyncConfigInput): Promise<string> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<string>('sync_test', { config })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return translateBackendMessage(await invoke<string>('sync_test', { config }))
   },
 
   async syncNow(direction: 'auto' | 'upload' | 'download' = 'auto'): Promise<SyncOutcome> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<SyncOutcome>('sync_now', { direction })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeOutcome(await invoke<SyncOutcome>('sync_now', { direction }))
   },
 
   async syncDisconnect(): Promise<SyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<SyncStatus>('sync_disconnect')
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_disconnect'))
   },
 
   /** 设置自动同步间隔（分钟），0 = 只手动。同时解除冲突暂停。 */
   async syncSetAuto(minutes: number): Promise<SyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<SyncStatus>('sync_set_auto', { minutes })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeSyncStatus(await invoke<SyncStatus>('sync_set_auto', { minutes }))
   },
 
   /* ------------------------------------------------------------- Git 仓库同步 */
 
   async gitSyncStatus(): Promise<GitSyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<GitSyncStatus>('git_sync_status')
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeGitSyncStatus(await invoke<GitSyncStatus>('git_sync_status'))
   },
 
   /** 保存配置。令牌为 `null` 时沿用已存的那个，为 `''` 时清除。 */
   async gitSyncSaveConfig(config: GitSyncConfigInput): Promise<GitSyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<GitSyncStatus>('git_sync_save_config', { config })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeGitSyncStatus(await invoke<GitSyncStatus>('git_sync_save_config', { config }))
   },
 
   async gitSyncTest(config: GitSyncConfigInput): Promise<string> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<string>('git_sync_test', { config })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return translateBackendMessage(await invoke<string>('git_sync_test', { config }))
   },
 
   async gitSyncNow(direction: 'auto' | 'upload' | 'download' = 'auto'): Promise<GitSyncOutcome> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<GitSyncOutcome>('git_sync_now', { direction })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeOutcome(await invoke<GitSyncOutcome>('git_sync_now', { direction }))
   },
 
   async gitSyncDisconnect(): Promise<GitSyncStatus> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<GitSyncStatus>('git_sync_disconnect')
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeGitSyncStatus(await invoke<GitSyncStatus>('git_sync_disconnect'))
   },
 
   /** 仓库里改过保险库文件的提交，新的在前。 */
   async gitSyncHistory(limit = 20): Promise<GitCommitInfo[]> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
     return invoke<GitCommitInfo[]>('git_sync_history', { limit })
   },
 
   /** 恢复某个历史版本：本地被替换，同时在仓库里生成一个新提交。 */
   async gitSyncRestore(commit: string): Promise<GitSyncOutcome> {
-    if (!isDesktop) throw new Error('演示模式没有同步')
-    return invoke<GitSyncOutcome>('git_sync_restore', { commit })
+    if (!isDesktop) throw new Error(t('演示模式没有同步'))
+    return localizeOutcome(await invoke<GitSyncOutcome>('git_sync_restore', { commit }))
   },
   /* ------------------------------------------------------- Windows Hello */
 
   async helloStatus(): Promise<HelloStatus> {
     if (!isDesktop) {
-      return { available: false, configured: false, detail: '演示模式不支持 Windows Hello' }
+      return { available: false, configured: false, detail: t('演示模式不支持 Windows Hello') }
     }
-    return invoke<HelloStatus>('hello_status')
+    const st = await invoke<HelloStatus>('hello_status')
+    return { ...st, detail: translateBackendMessage(st.detail) }
   },
 
   /** 开启：Rust 侧先用主密码校验身份，再弹 Hello 对话框，最后封存文件密钥。 */
@@ -751,10 +800,10 @@ export const api = {
   /** 把用户填的扩展 ID（一到三个）写进 manifest 与三个 HKCU 根键；覆盖写，不追加。 */
   async nativeHostRegister(extensionIds: string[]): Promise<NativeHostStatus> {
     const ids = [...new Set(extensionIds.map((s) => s.trim().toLowerCase()).filter(Boolean))]
-    if (ids.length === 0) throw new Error('至少填一个扩展 ID')
+    if (ids.length === 0) throw new Error(t('至少填一个扩展 ID'))
     // 前端先挡一次：ID 手抄容易错位，回到 Rust 再报错体验太绕
     for (const id of ids) {
-      if (!/^[a-p]{32}$/.test(id)) throw new Error(`扩展 ID 格式不对：${id}`)
+      if (!/^[a-p]{32}$/.test(id)) throw new Error(t('扩展 ID 格式不对：{0}', [id]))
     }
     if (!isDesktop) return mockNativeHostRegister(ids)
     return invoke<NativeHostStatus>('native_host_register', { extensionIds: ids })
@@ -783,9 +832,9 @@ export const api = {
 function normalizeHelloError(e: unknown): HelloErrorInfo {
   if (e && typeof e === 'object' && 'code' in e) {
     const o = e as { code?: unknown; message?: unknown }
-    return { code: String(o.code ?? 'failed'), message: String(o.message ?? '') }
+    return { code: String(o.code ?? 'failed'), message: translateBackendMessage(String(o.message ?? '')) }
   }
-  return { code: 'failed', message: String(e) }
+  return { code: 'failed', message: typeof e === 'string' ? translateBackendMessage(e) : String(e) }
 }
 
 export function isHelloError(e: unknown): e is HelloErrorInfo {

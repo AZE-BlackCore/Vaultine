@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { isDesktop } from '../api'
 import { CLOSE_TO_TRAY_EVENT, readCloseToTray } from '../prefs'
+import { t } from '../i18n'
 
 type Win = import('@tauri-apps/api/window').Window
 
@@ -104,7 +105,7 @@ export default function WindowControls() {
 
   return (
     <div className="win-controls">
-      <button type="button" title="最小化" aria-label="最小化" onMouseDown={stop} onDoubleClick={stop} onClick={minimize}>
+      <button type="button" title={t("最小化")} aria-label={t("最小化")} onMouseDown={stop} onDoubleClick={stop} onClick={minimize}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
           <path d="M2.4 6.4h7.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
         </svg>
@@ -112,8 +113,8 @@ export default function WindowControls() {
 
       <button
         type="button"
-        title={maximized ? '还原' : '最大化'}
-        aria-label={maximized ? '还原' : '最大化'}
+        title={maximized ? t("还原") : t("最大化")}
+        aria-label={maximized ? t("还原") : t("最大化")}
         onMouseDown={stop}
         onDoubleClick={stop}
         onClick={() => void toggleMaximize()}
@@ -133,8 +134,8 @@ export default function WindowControls() {
       <button
         type="button"
         className="close"
-        title={closeToTray ? '关闭到托盘' : '关闭并退出'}
-        aria-label={closeToTray ? '关闭到托盘' : '关闭并退出'}
+        title={closeToTray ? t("关闭到托盘") : t("关闭并退出")}
+        aria-label={closeToTray ? t("关闭到托盘") : t("关闭并退出")}
         onMouseDown={stop}
         onDoubleClick={stop}
         onClick={close}

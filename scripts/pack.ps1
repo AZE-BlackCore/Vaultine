@@ -209,6 +209,31 @@ function Pack-Extension {
 
     $mf = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     $extVer = $mf.version
+
+    # manifest 的 name / description / default_title 用 __MSG_xxx__ 占位，由 _locales 解析（中/英双语）。
+    # 商店审核看的是解析后的文案：长度校验必须针对解析结果，并确认默认语言与各语言文件都齐全。
+    $defaultLocale = [string]$mf.default_locale
+    if (-not $defaultLocale) { Fail 'manifest 缺少 default_locale：已启用 _locales 本地化，必须声明默认语言' }
+    $localesRoot = Join-Path $extDir '_locales'
+    if (-not (Test-Path -LiteralPath $localesRoot)) { Fail '缺少 extension\_locales 目录（中/英本地化文案）' }
+    $localeFiles = @(Get-ChildItem -LiteralPath $localesRoot -Directory | Sort-Object Name | ForEach-Object { "_locales/$($_.Name)/messages.json" })
+    if ($localeFiles.Count -lt 2) { Fail '至少需要 _locales\en 与 _locales\zh_CN 两份文案' }
+    foreach ($rel in $localeFiles) {
+        if (-not (Test-Path -LiteralPath (Join-Path $extDir ($rel -replace '/', '\')))) { Fail "缺少本地化文案文件：$rel" }
+    }
+    $defaultMsgsPath = Join-Path $localesRoot "$defaultLocale\messages.json"
+    if (-not (Test-Path -LiteralPath $defaultMsgsPath)) { Fail "default_locale=$defaultLocale 对应的 _locales\$defaultLocale\messages.json 不存在" }
+    $localeMessages = Get-Content -LiteralPath $defaultMsgsPath -Raw | ConvertFrom-Json
+    function Resolve-Msg([string]$text, $messages, [string]$where) {
+        $resolved = $text
+        foreach ($m in [regex]::Matches($text, '__MSG_([A-Za-z0-9_]+)__')) {
+            $key = $m.Groups[1].Value
+            $prop = $messages.PSObject.Properties[$key]
+            if (-not $prop -or -not $prop.Value.message) { Fail "$where 引用的消息 $key 在默认语言 $defaultLocale 的 messages.json 中不存在" }
+            $resolved = $resolved.Replace($m.Value, [string]$prop.Value.message)
+        }
+        return $resolved
+    }
     # 桌面端版本在 Pack-Desktop 里是局部变量，这里重读一次，别指望函数外的 $ver
     $desktopVer = (Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version
     Note "manifest version：$extVer（须与桌面端 $desktopVer 一致）"
@@ -227,9 +252,12 @@ function Pack-Extension {
     }
     $badHosts = @($mf.host_permissions | Where-Object { $_ -notin @('http://*/*', 'https://*/*') })
     if ($badHosts.Count -gt 0) { Fail ('manifest 的 host_permissions 超出预期：' + ($badHosts -join ', ')) }
-    if ($mf.name.Length -gt 75) { Fail "manifest name 超过 75 字符：$($mf.name.Length)" }
-    if ($mf.description.Length -gt 132) { Fail "manifest description 超过 132 字符：$($mf.description.Length)" }
-    Ok "manifest 符合商店提交约束（权限 $($mf.permissions.Count) 项、无 update_url、文本长度合规）"
+    $resolvedName = Resolve-Msg ([string]$mf.name) $localeMessages 'manifest.json name'
+    $resolvedDesc = Resolve-Msg ([string]$mf.description) $localeMessages 'manifest.json description'
+    $null = Resolve-Msg ([string]$mf.action.default_title) $localeMessages 'manifest.json action.default_title'
+    if ($resolvedName.Length -gt 75) { Fail "manifest name 超过 75 字符：$($resolvedName.Length)" }
+    if ($resolvedDesc.Length -gt 132) { Fail "manifest description 超过 132 字符：$($resolvedDesc.Length)" }
+    Ok "manifest 符合商店提交约束（权限 $($mf.permissions.Count) 项、无 update_url、文本长度合规；$defaultLocale：$resolvedName，描述 $($resolvedDesc.Length) 字符）"
 
     $sourceHasKey = $mf.PSObject.Properties.Name -contains 'key'
     if ($sourceHasKey) {
@@ -238,7 +266,7 @@ function Pack-Extension {
 
     # 商店包只放扩展运行所需文件：教程明确要求包内是「manifest + 扩展所需的图像和其他文件」。
     # 用显式白名单组包，避免把 native-host 脚本、安装说明、Firefox MV2 清单等无关文件带进审核包。
-    $runtimeFiles = @('manifest.json', 'background.js', 'bridge.js', 'content.js', 'popup.html', 'popup.css', 'popup.js')
+    $runtimeFiles = @('manifest.json', 'background.js', 'bridge.js', 'i18n.js', 'content.js', 'popup.html', 'popup.css', 'popup.js') + $localeFiles
     $iconFiles = @(Get-ChildItem -LiteralPath (Join-Path $extDir 'icons') -Filter '*.png' -File | Sort-Object Name | ForEach-Object { "icons/$($_.Name)" })
     if ($iconFiles.Count -eq 0) { Fail '找不到扩展图标 icons\*.png' }
     $storeFiles = @($runtimeFiles + $iconFiles)
@@ -250,6 +278,7 @@ function Pack-Extension {
     if ($mf.action.default_popup) { $needed += $mf.action.default_popup }
     foreach ($cs in @($mf.content_scripts)) { $needed += @($cs.js) }
     $needed += @($mf.icons.PSObject.Properties.Value)
+    $needed += $localeFiles
     $needed += @($mf.action.default_icon.PSObject.Properties.Value)
     $missing = $needed | Sort-Object -Unique | Where-Object { -not (Test-Path -LiteralPath (Join-Path $extDir $_)) }
     if ($missing) { Fail ('manifest 引用了不存在的文件：' + ($missing -join ', ')) }
@@ -350,8 +379,13 @@ Vaultine 浏览器插件 $extVer（Chromium / Manifest V3 · 解压加载版）
     # 后台走 background.html + module，注入退到 tabs.executeScript。
     $ffManifestSrc = Join-Path $extDir 'manifest.firefox.json'
     if (-not (Test-Path -LiteralPath $ffManifestSrc)) { Fail "缺少 $ffManifestSrc（Firefox 清单）" }
-    $ffVer = (Get-Content -LiteralPath $ffManifestSrc -Raw | ConvertFrom-Json).version
+    $ffMf = Get-Content -LiteralPath $ffManifestSrc -Raw | ConvertFrom-Json
+    $ffVer = $ffMf.version
     if ($ffVer -ne $extVer) { Fail "manifest.firefox.json 版本 $ffVer 与 manifest.json $extVer 不一致" }
+    if (-not $ffMf.default_locale) { Fail 'manifest.firefox.json 缺少 default_locale' }
+    $null = Resolve-Msg ([string]$ffMf.name) $localeMessages 'manifest.firefox.json name'
+    $null = Resolve-Msg ([string]$ffMf.description) $localeMessages 'manifest.firefox.json description'
+    $null = Resolve-Msg ([string]$ffMf.browser_action.default_title) $localeMessages 'manifest.firefox.json browser_action.default_title'
 
     $ffStage = Join-Path $stage 'extension-firefox'
     New-Item -ItemType Directory -Force -Path $ffStage | Out-Null
