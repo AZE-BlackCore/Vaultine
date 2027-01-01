@@ -1,0 +1,328 @@
+name: Release
+
+# 一条链路走完 dev → main → 发版 → GitCode：
+#   1. dev 上的 CI 全量测试通过后，自动把 dev --no-ff 合并进 main；
+#   2. main 上跑全量测试 + NSIS 安装包 + 打包，发布 GitHub Release（附资产）；
+#   3. GitHub 发布成功后，把 main、tag 与同一批资产同步发布到 GitCode。
+# 也支持直接 push main（人工合并）与 workflow_dispatch 手动跑。
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+# 发版不能并发：后一个 run 必须等前一个把 main / tag / Release 全部写完。
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: '1'
+  GIT_AUTHOR_NAME: AZE-BlackCore
+  GIT_AUTHOR_EMAIL: embeddedhw-lab@foxmail.com
+  GIT_COMMITTER_NAME: AZE-BlackCore
+  GIT_COMMITTER_EMAIL: embeddedhw-lab@foxmail.com
+
+jobs:
+  merge-dev-into-main:
+    name: Merge dev into main
+    # 只认 dev 分支 push 触发的那次 CI 成功；PR 触发的 CI、其他分支一律不合并。
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'dev'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Merge dev into main
+        id: merge
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $sha = '${{ github.event.workflow_run.head_sha }}'
+          git fetch --no-tags origin main dev
+          if ($LASTEXITCODE -ne 0) { throw 'git fetch 失败' }
+
+          git merge-base --is-ancestor $sha origin/main
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "dev 提交 $sha 已在 main 上，跳过合并。"
+            "merged=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            exit 0
+          }
+
+          git merge --no-ff --no-edit $sha -m "merge: sync dev into main (CI #${{ github.event.workflow_run.run_number }})"
+          if ($LASTEXITCODE -ne 0) { throw 'git merge 出现冲突，需要人工处理' }
+          git push origin main
+          if ($LASTEXITCODE -ne 0) { throw 'git push main 失败' }
+          Write-Host "已把 dev($sha) 合并进 main 并推送。"
+          "merged=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+  build-package:
+    name: Build and package
+    needs: [merge-dev-into-main]
+    # push main / 手动触发：合并作业被跳过也要继续；workflow_run：必须合并成功才继续。
+    if: >-
+      always() &&
+      (github.event_name != 'workflow_run' || needs.merge-dev-into-main.result == 'success')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            build-test/target
+            build/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Build browser bridge (Tauri resource prerequisite)
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = "$PWD\build\target"
+          cargo build -p vault_bridge --release
+
+      - name: Run preflight checks
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'preflight.log'
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          pwsh -NoProfile -File scripts/preflight.ps1 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $tail = (Get-Content -LiteralPath $log -Tail 60 -ErrorAction SilentlyContinue) -join "`n"
+            if ($tail) {
+              $escaped = $tail.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Host "::error title=Preflight failure::$escaped"
+            } else {
+              Write-Host '::error title=Preflight failure::preflight exited non-zero with no captured output'
+            }
+            $summaryText = @(
+              "### Preflight failed (exit $code)"
+              ''
+              '```text'
+              $tail
+              '```'
+            ) -join "`n"
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summaryText -Encoding utf8
+          }
+          exit $code
+
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = "$PWD\build\target"
+          npx tauri build --bundles nsis
+
+      - name: Package release assets
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/pack.ps1 -Target All
+          Get-Content -LiteralPath release\SHA256SUMS.txt
+          Get-Content -LiteralPath release\SHA256SUMS.txt |
+            Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Read version and verify assets
+        id: version
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $pkg = Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json
+          $ver = $pkg.version
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "版本：$ver"
+
+          $required = @(
+            "Vaultine-Desktop-$ver-win-x64-setup.exe",
+            "Vaultine-Desktop-$ver-win-x64-portable.zip",
+            "Vaultine-Extension-$ver.zip",
+            "Vaultine-Extension-$ver-unpacked.zip",
+            "Vaultine-Extension-Firefox-$ver.zip",
+            'SHA256SUMS.txt'
+          )
+          $missing = @()
+          foreach ($name in $required) {
+            $p = Join-Path 'release' $name
+            if (-not (Test-Path -LiteralPath $p)) { $missing += $name }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Host "::error title=Missing assets::$($missing -join ', ')"
+            throw "打包产物缺失：$($missing -join ', ')"
+          }
+          Write-Host "资产齐全：$($required.Count) 个"
+
+      - name: Upload release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: |
+            release/*.exe
+            release/*.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  publish-github:
+    name: Publish GitHub release
+    needs: [build-package]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
+      - name: Compose release notes
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File scripts/release-notes.ps1 -Version '${{ needs.build-package.outputs.version }}' -OutDir "$env:RUNNER_TEMP"
+
+      - name: Ensure tag
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tag = '${{ needs.build-package.outputs.tag }}'
+          git fetch --no-tags origin "+refs/tags/*:refs/tags/*"
+          git rev-parse -q --verify "refs/tags/$tag" > $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "tag $tag 已存在，复用。"
+          } else {
+            git tag -a $tag -m "Vaultine $tag"
+            if ($LASTEXITCODE -ne 0) { throw "创建 tag $tag 失败" }
+            git push origin "refs/tags/$tag"
+            if ($LASTEXITCODE -ne 0) { throw "推送 tag $tag 失败" }
+          }
+
+      - name: Create or update GitHub release
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $tag = '${{ needs.build-package.outputs.tag }}'
+          $title = (Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'title.txt') -Raw).Trim()
+          $notes = Join-Path $env:RUNNER_TEMP 'notes.md'
+          $assets = @(Get-ChildItem -Path release -File |
+            Where-Object { $_.Extension -in @('.exe', '.zip') -or $_.Name -eq 'SHA256SUMS.txt' })
+          if ($assets.Count -eq 0) { throw 'release\ 下没有可发布的资产' }
+          $paths = $assets | ForEach-Object { $_.FullName }
+
+          gh release view $tag > $null 2>&1
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "GitHub Release $tag 已存在，覆盖资产。"
+            gh release edit $tag --title $title --notes-file $notes
+            if ($LASTEXITCODE -ne 0) { throw '更新 Release 说明失败' }
+            gh release upload $tag @paths --clobber
+            if ($LASTEXITCODE -ne 0) { throw '上传 Release 资产失败' }
+          } else {
+            Write-Host "创建 GitHub Release $tag"
+            gh release create $tag @paths --title $title --notes-file $notes --verify-tag
+            if ($LASTEXITCODE -ne 0) { throw '创建 Release 失败' }
+          }
+          gh release view $tag --json url, tagName, assets --jq '"\(.tagName) \(.url) assets=\(.assets | length)"'
+
+  sync-gitcode:
+    name: Sync release to GitCode
+    needs: [publish-github, build-package]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+
+      - name: Check GitCode token
+        shell: pwsh
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:ATOMGIT_TOKEN)) {
+            $msg = @(
+              '### 缺少 GitCode 令牌',
+              '',
+              '仓库 Settings → Secrets and variables → Actions 里没有 `ATOMGIT_TOKEN`，',
+              'GitHub 已发布成功，但 GitCode 同步被跳过。补上该 secret 后重跑本工作流即可。'
+            ) -join "`n"
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $msg -Encoding utf8
+            Write-Host '::error title=Missing secret::repository secret ATOMGIT_TOKEN is not configured'
+            exit 1
+          }
+
+      - name: Push main and tag, publish GitCode release
+        shell: pwsh
+        env:
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          pwsh -NoProfile -File scripts/sync-gitcode.ps1 -Tag '${{ needs.build-package.outputs.tag }}'
+
+      - name: Job summary
+        if: always()
+        shell: pwsh
+        run: |
+          $ver = '${{ needs.build-package.outputs.version }}'
+          $url = "https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v$ver"
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "GitCode Release：$url" -Encoding utf8

@@ -11,6 +11,28 @@
 
 （暂无）
 
+## v0.6.1 · 自动化发布流水线 · 2027-01-01
+
+`PATCH`：只改构建与发布链路，不动程序功能、保险库格式与扩展行为。
+
+### 新增
+
+- **dev 全量测试门禁**：`.github/workflows/ci.yml` 在 `dev` 与任意功能分支的每次 push、指向 `main` / `dev` 的 PR 上跑全量 `preflight.ps1`（版本号一致性、`tsc --noEmit` + `vite build`、Rust 全量单测、release 零告警编译、`cargo audit` / `npm audit`、签名状态提示），失败时把输出末尾写进 job summary 与 workflow 注解。
+- **dev → main 自动合并**：`.github/workflows/release.yml` 监听 CI 完成事件，只有 `dev` 分支 push 触发且结论为 success 时才用 `merge --no-ff` 合并进 `main` 并推送；PR 触发的 CI、其他分支一律不合并。
+- **main 构建、打包与发 tag**：`main` 上重跑全量测试后编译 NSIS 安装包、执行 `scripts/pack.ps1 -Target All`，校验 6 个资产齐全，用 `gh` 创建（或覆盖）GitHub Release 与标注 tag。
+- **GitCode 同步发布**：`scripts/sync-gitcode.ps1` 把 `main` 与 tag 推到 GitCode，按 GitCode API v5 创建/更新 Release（标题与正文取自本文件），再逐个大文件上传资产；同名附件已存在则跳过，令牌只从 `ATOMGIT_TOKEN` 读取、经 `insteadOf` 临时注入，不落盘。
+- **`scripts/release-notes.ps1`**：从本文件按版本抽取 Release 标题与正文，标题约定为 `## vX.Y.Z · 版本名 · YYYY-MM-DD` 三段式，缺省时退化为 `Vaultine X.Y.Z`。
+
+### 变更
+
+- **版本号统一升到 0.6.1**：`package.json` / `package-lock.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / workspace `Cargo.toml` / `Cargo.lock` / `extension/manifest.json` 全部对齐，桌面端与插件继续同号发行。
+- **`main` 不再跑 `ci.yml`**：`main` 的测试、打包与发版统一由 `release.yml` 负责，同一提交不会重复跑两遍流水线。
+
+### 文档
+
+- `docs/05-开发与构建.md` 第八节按新链路重写：触发条件、四个作业的顺序与门禁、GitCode 令牌配置、失败排查入口。
+- README 徽章改为 CI（dev 分支）+ Release 双徽章，参与贡献段改为说明「dev 测试通过自动合并并双平台发版」。
+
 ## v0.6.0 · 2027-01-01
 
 `MINOR`：新增 Git 仓库同步（GitCode）功能，不改保险库格式、WebDAV 同步语义与加密参数。
