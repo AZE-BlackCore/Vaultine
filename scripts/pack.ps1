@@ -231,6 +231,11 @@ function Pack-Extension {
     if ($mf.description.Length -gt 132) { Fail "manifest description 超过 132 字符：$($mf.description.Length)" }
     Ok "manifest 符合商店提交约束（权限 $($mf.permissions.Count) 项、无 update_url、文本长度合规）"
 
+    $sourceHasKey = $mf.PSObject.Properties.Name -contains 'key'
+    if ($sourceHasKey) {
+        Note '源 manifest 带 key（供本地解压加载固定扩展 ID）；商店提交包会自动剥离 key'
+    }
+
     # 商店包只放扩展运行所需文件：教程明确要求包内是「manifest + 扩展所需的图像和其他文件」。
     # 用显式白名单组包，避免把 native-host 脚本、安装说明、Firefox MV2 清单等无关文件带进审核包。
     $runtimeFiles = @('manifest.json', 'background.js', 'bridge.js', 'content.js', 'popup.html', 'popup.css', 'popup.js')
@@ -261,7 +266,18 @@ function Pack-Extension {
         $dst = Join-Path $storeStage ($rel -replace '/', '\')
         $dstDir = Split-Path -Parent $dst
         if (-not (Test-Path -LiteralPath $dstDir)) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null }
-        Copy-Item -LiteralPath $src -Destination $dst
+        if ($rel -eq 'manifest.json') {
+            # Edge Add-ons 包校验明确拒绝 manifest 含 key 字段（"The manifest shouldn't contain the key field"）。
+            # 商店提交包一律剥离 key 并以无 BOM UTF-8 写回；解压加载版随后还原带 key 的源清单以保持本地 ID。
+            $storeManifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            if ($storeManifest.PSObject.Properties.Name -contains 'key') {
+                $storeManifest.PSObject.Properties.Remove('key')
+            }
+            $storeJson = ($storeManifest | ConvertTo-Json -Depth 20) + "`n"
+            [System.IO.File]::WriteAllText($dst, $storeJson, [System.Text.UTF8Encoding]::new($false))
+        } else {
+            Copy-Item -LiteralPath $src -Destination $dst
+        }
     }
     # 组出来的包必须与白名单完全一致：多一个少一个都说明白名单与 extension\ 现状不一致
     $stagedList = @(Get-ChildItem -LiteralPath $storeStage -Recurse -File |
@@ -270,6 +286,16 @@ function Pack-Extension {
     if (($stagedList -join "`n") -ne ($expectList -join "`n")) {
         Fail '商店包文件清单与白名单不一致' ("实际: " + ($stagedList -join ', ') + "；期望: " + ($expectList -join ', '))
     }
+    # 落盘后的商店 manifest 再核一遍：不能残留 key / update_url，且字段仍然合法
+    $storeManifestPath = Join-Path $storeStage 'manifest.json'
+    $storeRaw = Get-Content -LiteralPath $storeManifestPath -Raw
+    if ($storeRaw -match '"key"\s*:') { Fail '商店提交包 manifest 仍残留 key 字段（Edge Add-ons 校验会拒绝）' }
+    $storeMf = $storeRaw | ConvertFrom-Json
+    if ($storeMf.PSObject.Properties.Name -contains 'key') { Fail '商店提交包 manifest 对象仍包含 key 属性' }
+    if ($storeMf.update_url) { Fail '商店提交包 manifest 不能包含 update_url' }
+    if ($storeMf.manifest_version -ne 3) { Fail '商店提交包 manifest_version 应为 3' }
+    if ($storeMf.version -ne $extVer) { Fail "商店提交包 version $($storeMf.version) 与源 manifest $extVer 不一致" }
+    Ok '商店提交包 manifest 已通过校验（无 key、无 update_url、MV3、版本一致）'
     $storeZip = Join-Path $releaseDir "Vaultine-Extension-$extVer.zip"
     New-ZipFromStage $storeStage $storeZip
     Ok ("商店提交包：{0}  {1:N0} 字节（{2} 个文件，仅运行所需）" -f (Split-Path -Leaf $storeZip), (Get-Item -LiteralPath $storeZip).Length, $storeFiles.Count)
@@ -278,6 +304,8 @@ function Pack-Extension {
     $extStage = Join-Path $stage 'extension-unpacked'
     New-Item -ItemType Directory -Force -Path $extStage | Out-Null
     Copy-Item -Path (Join-Path $storeStage '*') -Destination $extStage -Recurse
+    # 解压加载版还原带 key 的源清单：本地加载的扩展 ID 固定为 idpikjolgodadenagichknphpbffkkhp
+    Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $extStage 'manifest.json') -Force
     # native host 注册脚本跟着解压加载版走：用户拿到 zip 就能自己完成注册，不用回头找仓库
     $hostDir = Join-Path $extStage 'native-host'
     New-Item -ItemType Directory -Force -Path $hostDir | Out-Null
