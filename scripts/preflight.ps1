@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     依次执行：
-      1. 版本号一致性（package.json / tauri.conf.json / src-tauri/Cargo.toml）
+      1. 版本号一致性（package.json / tauri.conf.json / src-tauri/Cargo.toml /
+         extension/manifest.json / extension/manifest.firefox.json）
       2. 前端：tsc --noEmit + vite build
       3. Rust 单元测试（在 build-test 下，不复用 build-debug 增量产物）
       4. release 编译并断言零告警
@@ -100,6 +101,16 @@ if ($extVer -eq $pkgVer) {
     Ok '扩展与桌面端版本号一致'
 } else {
     Bad "扩展 $extVer 与桌面端 $pkgVer 不一致：同步改 package.json / tauri.conf.json / Cargo.toml / extension/manifest.json"
+}
+
+# Firefox 清单单独一份，pack.ps1 打包时会校验它与 manifest.json 一致；这里提前拦下来，
+# 免得测试全绿、到打包阶段才失败。
+$ffVer = (Get-Content -LiteralPath "$root\extension\manifest.firefox.json" -Raw | ConvertFrom-Json).version
+Write-Host "  extension/manifest.firefox.json=$ffVer（须与桌面端一致）"
+if ($ffVer -eq $pkgVer) {
+    Ok 'Firefox 清单与桌面端版本号一致'
+} else {
+    Bad "Firefox 清单 $ffVer 与桌面端 $pkgVer 不一致：同步改 extension/manifest.firefox.json"
 }
 
 # ---------------------------------------------------------------- 2. 前端
