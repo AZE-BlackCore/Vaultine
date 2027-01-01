@@ -3,6 +3,7 @@
   <p><strong>密码只存在你机器上的一个加密文件里——不注册账号、不上传云端。</strong></p>
   <p>
     <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.6.0-2563eb?style=flat-square" alt="Version 0.6.0" /></a>
+    <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <img src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" alt="License: MIT" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square" alt="Tauri 2" />
