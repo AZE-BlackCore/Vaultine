@@ -66,10 +66,21 @@ jobs:
           pwsh -NoProfile -File scripts/preflight.ps1 2>&1 | Tee-Object -FilePath $log
           $code = $LASTEXITCODE
           if ($code -ne 0) {
-            "### Preflight failed (exit $code)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            '```text' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            Get-Content -LiteralPath $log -Tail 250 | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            $tail = (Get-Content -LiteralPath $log -Tail 60 -ErrorAction SilentlyContinue) -join "`n"
+            if ($tail) {
+              $escaped = $tail.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Host "::error title=Preflight failure::$escaped"
+            } else {
+              Write-Host '::error title=Preflight failure::preflight exited non-zero with no captured output'
+            }
+            $summaryText = @(
+              "### Preflight failed (exit $code)"
+              ''
+              '```text'
+              $tail
+              '```'
+            ) -join "`n"
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $summaryText -Encoding utf8
           }
           exit $code
 
