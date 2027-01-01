@@ -13,7 +13,7 @@ import HealthView from './components/HealthView'
 import SyncView from './components/SyncView'
 import AboutView from './components/AboutView'
 import GenModal from './components/GenModal'
-import SettingsModal from './components/SettingsModal'
+import SettingsView from './components/SettingsView'
 import PortabilityModal from './components/PortabilityModal'
 import BridgeSaveModal from './components/BridgeSaveModal'
 import type { BridgeSaveRequest } from './components/BridgeSaveModal'
@@ -21,7 +21,7 @@ import WindowControls from './components/WindowControls'
 import { localeTag, t, useLang } from './i18n'
 import { translateBackendMessage } from './i18n/errors'
 
-type View = 'vault' | 'health' | 'sync' | 'about'
+type View = 'vault' | 'health' | 'sync' | 'about' | 'settings'
 
 export default function App() {
   // 订阅界面语言：切换语言时根组件重渲染，整棵树里的 t(...) 随之刷新
@@ -46,7 +46,6 @@ export default function App() {
   const [totp, setTotp] = useState<TotpCode | null>(null)
 
   const [genOpen, setGenOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [portabilityOpen, setPortabilityOpen] = useState(false)
   const [bridgeSave, setBridgeSave] = useState<BridgeSaveRequest | null>(null)
   const [toastMsg, setToastMsg] = useState('')
@@ -115,7 +114,6 @@ export default function App() {
       }
       if (e.key === 'Escape') {
         setGenOpen(false)
-        setSettingsOpen(false)
         setPortabilityOpen(false)
       }
     }
@@ -215,7 +213,6 @@ export default function App() {
     setFilter('all')
     setTag(null)
     setQuery('')
-    setSettingsOpen(false)
     setPortabilityOpen(false)
     setBridgeSave(null)
   }, [])
@@ -568,10 +565,14 @@ export default function App() {
     if (tag && !tagBuckets.some((x) => x.name === tag)) setTag(null)
   }, [tag, tagBuckets])
 
-  const onNav = (nav: 'all' | 'fav' | 'health' | 'sync' | 'about') => {
+  const onNav = (nav: 'all' | 'fav' | 'health' | 'sync' | 'about' | 'settings') => {
     if (nav === 'health') return setView('health')
     if (nav === 'sync') return setView('sync')
     if (nav === 'about') return setView('about')
+    if (nav === 'settings') {
+      void refreshHello()
+      return setView('settings')
+    }
     setView('vault')
     setFilter(nav === 'fav' ? 'fav' : 'all')
     setTag(null)
@@ -678,10 +679,7 @@ export default function App() {
             onQuery={setQuery}
             onNew={newEntry}
             onGen={() => setGenOpen(true)}
-            onSettings={() => {
-              setSettingsOpen(true)
-              void refreshHello()
-            }}
+            onSettings={() => onNav('settings')}
             onPortability={() => setPortabilityOpen(true)}
             theme={theme}
             onToggleTheme={toggleTheme}
@@ -724,6 +722,22 @@ export default function App() {
           {view === 'about' && (
             <AboutView status={status} meta={meta} desktop={isDesktop} onToast={toast} />
           )}
+
+          {view === 'settings' && (
+            <SettingsView
+              desktop={isDesktop}
+              revision={meta?.revision ?? null}
+              vaultPath={meta?.path ?? status?.path ?? ''}
+              onSubmit={changePassword}
+              listBackups={listBackups}
+              onRestore={restoreBackup}
+              hello={hello}
+              onHelloEnable={helloEnable}
+              onHelloDisable={helloDisable}
+              hotkey={readHotkey()}
+              onApplyHotkey={applyHotkey}
+            />
+          )}
         </main>
       </div>
       )}
@@ -738,24 +752,6 @@ export default function App() {
             copy(pwd, t("密码已复制，粘贴到条目即可"))
             setDetail((d) => (d ? { ...d, password: pwd } : d))
           }}
-        />
-      )}
-
-      {settingsOpen && (
-        <SettingsModal
-          open={settingsOpen}
-          desktop={isDesktop}
-          revision={meta?.revision ?? null}
-          vaultPath={meta?.path ?? status?.path ?? ''}
-          onClose={() => setSettingsOpen(false)}
-          onSubmit={changePassword}
-          listBackups={listBackups}
-          onRestore={restoreBackup}
-          hello={hello}
-          onHelloEnable={helloEnable}
-          onHelloDisable={helloDisable}
-          hotkey={readHotkey()}
-          onApplyHotkey={applyHotkey}
         />
       )}
 

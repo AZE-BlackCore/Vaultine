@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 interface Props {
-  view: 'vault' | 'health' | 'sync' | 'about'
+  view: 'vault' | 'health' | 'sync' | 'about' | 'settings'
   filter: 'all' | 'fav'
   tag: string | null
   counts: { all: number; fav: number; score: number }
@@ -9,7 +9,7 @@ interface Props {
   vaultName: string
   vaultPath: string
   lastSync: string
-  onNav: (nav: 'all' | 'fav' | 'health' | 'sync' | 'about') => void
+  onNav: (nav: 'all' | 'fav' | 'health' | 'sync' | 'about' | 'settings') => void
   onTag: (tag: string | null) => void
   onLock: () => void
 }
@@ -27,10 +27,11 @@ export default function Sidebar({
   onTag,
   onLock,
 }: Props) {
-  const activeOf = (key: 'all' | 'fav' | 'health' | 'sync' | 'about') => {
+  const activeOf = (key: 'all' | 'fav' | 'health' | 'sync' | 'about' | 'settings') => {
     if (key === 'health') return view === 'health'
     if (key === 'sync') return view === 'sync'
     if (key === 'about') return view === 'about'
+    if (key === 'settings') return view === 'settings'
     return view === 'vault' && filter === key
   }
 
@@ -89,6 +90,13 @@ export default function Sidebar({
               <path d="M12 16v-4M12 8h.01" />
             </svg>
             <span>{t("关于")}</span>
+          </div>
+          <div className={`nav-item ${activeOf('settings') ? 'active' : ''}`} onClick={() => onNav('settings')}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6h.08A1.7 1.7 0 0 0 10.1 3.04V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.08a1.7 1.7 0 0 0 1.56 1.02H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+            </svg>
+            <span>{t("设置")}</span>
           </div>
         </div>
       </div>

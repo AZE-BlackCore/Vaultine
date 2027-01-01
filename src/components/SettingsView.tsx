@@ -8,7 +8,6 @@ import type { BackupInfo, EntryPreview, HelloStatus, HotkeyStatus, NativeHostSta
 import { setLang, t, useLang } from '../i18n'
 
 interface Props {
-  open: boolean
   desktop: boolean
   revision: number | null
   hello: HelloStatus | null
@@ -16,7 +15,6 @@ interface Props {
   vaultPath: string
   /** 当前生效的唤出热键（字符串，如 Ctrl+Shift+Space） */
   hotkey: string
-  onClose: () => void
   onSubmit: (oldPassword: string, newPassword: string) => Promise<void>
   listBackups: () => Promise<BackupInfo[]>
   onRestore: (name: string) => Promise<void>
@@ -27,14 +25,12 @@ interface Props {
 
 const strengthText = (): string[] => ['', t('偏弱'), t('一般'), t('较强'), t('很强')]
 
-export default function SettingsModal({
-  open,
+export default function SettingsView({
   desktop,
   revision,
   hello,
   vaultPath,
   hotkey,
-  onClose,
   onSubmit,
   listBackups,
   onRestore,
@@ -190,9 +186,8 @@ export default function SettingsModal({
     }
   }
 
-  /* 每次打开都从空表单开始，别把上次输的半截密码留在内存里 */
+  /* 每次进入设置页都从空表单开始，别把上次输的半截密码留在内存里 */
   useEffect(() => {
-    if (!open) return
     setOldPwd('')
     setNewPwd('')
     setConfirm('')
@@ -230,11 +225,9 @@ export default function SettingsModal({
         }
       })
       .catch(() => setHost(null))
-  }, [open, listBackups])
+  }, [listBackups])
 
   const lang = useLang()
-
-  if (!open) return null
 
   const strength = strengthOf(newPwd)
   const tooShort = newPwd.length > 0 && newPwd.length < 8
@@ -248,7 +241,11 @@ export default function SettingsModal({
     setError(null)
     try {
       await onSubmit(oldPwd, newPwd)
-      onClose()
+      // 留在设置页：清掉刚输入的三次密码，避免明文继续留在内存里
+      setOldPwd('')
+      setNewPwd('')
+      setConfirm('')
+      setShow(false)
     } catch (e) {
       setError(String(e))
     } finally {
@@ -261,7 +258,6 @@ export default function SettingsModal({
     setError(null)
     try {
       await onRestore(name)
-      onClose()
     } catch (e) {
       setError(String(e))
     } finally {
@@ -270,13 +266,19 @@ export default function SettingsModal({
     }
   }
 
+  const clearPwForm = () => {
+    if (busy) return
+    setOldPwd('')
+    setNewPwd('')
+    setConfirm('')
+    setError(null)
+  }
+
   return (
-    <div className="modal show" onClick={(e) => { if (e.target === e.currentTarget && !busy && !restoring) onClose() }}>
-      <div className="modal-card" style={{ width: 440, maxHeight: '84vh', overflowY: 'auto' }}>
-        <div className="modal-head">
-          <h3>{t("安全设置")}</h3>
-          <div className="close-x" onClick={() => !busy && !restoring && onClose()}>✕</div>
-        </div>
+    <div className="view show settings-page">
+      <div className="settings-inner">
+        <div className="page-title">{t("设置")}</div>
+        <div className="page-sub">{t("安全、历史版本、浏览器插件、热键与界面偏好")}</div>
 
         <div className="set-block">
           <div className="set-label">
@@ -350,7 +352,7 @@ export default function SettingsModal({
           {error && <div className="set-error">{error}</div>}
 
           <div className="set-actions">
-            <button className="set-cancel" disabled={busy} onClick={onClose}>{t("取消")}</button>
+            <button className="set-cancel" disabled={busy} onClick={clearPwForm}>{t("清空")}</button>
             <button className="lock-btn" style={{ flex: 1, marginTop: 0 }} disabled={!ready} onClick={submit}>
               {busy ? t("正在重新加密…") : t("更换主密码")}
             </button>

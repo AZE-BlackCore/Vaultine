@@ -23,6 +23,7 @@
 - **打包与校验**：`scripts/pack.ps1` 将 `i18n.js` 与 `_locales/**/messages.json` 纳入扩展商店包白名单，按默认语言解析 manifest 的 `__MSG_xxx__` 占位后再校验名称 / 描述长度，并核对 Firefox 清单的本地化键。
 - **后端错误消息英文化**：新增 `src/i18n/errors.ts`，在 `src/api.ts` 的 API 边界把 Rust 返回的错误、同步状态 / 结果说明、安全体检原因、热键与 Windows Hello 提示按「静态精确 + 动态正则」规则翻译为英文（未命中规则原样返回）；插件侧新增 `extension/i18n.js` 的 `translateBackend()` 翻译桥接返回的错误。
 - **英文技术文档**：新增 `docs/en/ARCHITECTURE.md`、`VAULT_FORMAT.md`、`DEVELOPMENT.md`、`SECURITY_AUDIT.md`，覆盖架构、文件格式、开发构建与安全审计；中英文 README 文档表同步互链。
+- **设置改为侧边栏页面**：原「安全设置」弹窗重构为侧边栏菜单的「设置」页面（`SettingsView`），顶栏齿轮按钮改为跳转该页；更换主密码 / 回滚历史版本不再关闭页面，主密码表单在成功后自动清空。
 
 ### 变更
 

@@ -1157,3 +1157,13 @@ html[data-theme="eye"] .hist-prev-row{border-top-color:rgba(51,64,56,.08)}
   .about-row{flex-direction:column;gap:3px}
   .about-row dt{flex-basis:auto}
 }
+
+
+/* ---------- 设置页（侧栏菜单的一页，不再用弹窗） ---------- */
+.settings-page{overflow-y:auto}
+.settings-inner{max-width:760px;padding-bottom:16px}
+.settings-page .set-block{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;
+}
+.settings-page .set-block-sep{margin-top:14px;padding-top:16px;border-top:1px solid var(--line)}
+.settings-page .page-sub{margin-bottom:18px}

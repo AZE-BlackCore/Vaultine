@@ -55,7 +55,7 @@ The browser extension needs no build: `extension/` itself is the loadable unit. 
 ```text
 23-Vaultine/
 ├── src/                     # React frontend (Vite)
-│   ├── components/          # LockScreen / Sidebar / DetailPanel / HealthView / SettingsModal / PortabilityModal ...
+│   ├── components/          # LockScreen / Sidebar / DetailPanel / HealthView / SettingsView / PortabilityModal ...
 │   ├── i18n/                # zh/en runtime, English dictionary, backend-error translation table
 │   ├── api.ts               # IPC wrapper (falls back to in-memory mock in a browser)
 │   ├── format.ts            # time formatting, strength display, clipboard
