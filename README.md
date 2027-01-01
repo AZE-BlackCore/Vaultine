@@ -11,6 +11,7 @@
   <p>
     <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0">下载 0.6.0</a> ·
     <a href="https://gitcode.com/AZE-BlackCore/Vaultine">GitCode 仓库</a> ·
+    <a href="https://github.com/AZE-BlackCore/Vaultine">GitHub 仓库</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
     <a href="docs/01-%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1.md">架构设计</a> ·
     <a href="docs/04-%E5%AE%89%E5%85%A8%E5%AE%A1%E8%AE%A1.md">安全审计</a>
