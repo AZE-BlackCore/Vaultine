@@ -10,11 +10,16 @@
 
 pub mod breach;
 pub mod decision;
+pub mod git;
 pub mod state;
 pub mod webdav;
 
 pub use breach::{check as check_breaches, parse_range, sha1_hex};
 pub use decision::{decide, Action, ConflictKind, LocalStamp, RemoteStamp, SyncProgress};
+pub use git::{
+    blob_hash, decide_git, parse_log, validate_branch, validate_remote_path, validate_repo_url,
+    Git, GitAction, GitCommit,
+};
 pub use state::{SyncConfig, SyncFile};
 pub use webdav::{SyncError, WebDav};
 

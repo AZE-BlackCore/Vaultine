@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, isDesktop } from '../api'
 import { relTime } from '../format'
 import type { SyncOutcome, SyncStatus } from '../types'
+import GitSyncView from './GitSyncView'
 
 interface Props {
   onToast: (msg: string) => void
@@ -32,6 +33,7 @@ const AUTO_CHOICES = [
  * 定时器不依赖窗口是否可见，也不依赖前端定时器不被 WebView2 节流。
  */
 export default function SyncView({ onToast }: Props) {
+  const [tab, setTab] = useState<'webdav' | 'git'>('webdav')
   const [status, setStatus] = useState<SyncStatus | null>(null)
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -204,9 +206,32 @@ export default function SyncView({ onToast }: Props) {
     <div className="view show">
       <div className="page-title">同步</div>
       <div className="page-sub">
-        只上传加密后的 <code>.vault</code> 文件：服务端拿到的和磁盘上完全一样，没有主密码就是一堆随机数据
+        只上传加密后的 <code>.vault</code> 文件：远端拿到的和磁盘上完全一样，没有主密码就是一堆随机数据
       </div>
 
+      <div className="gen-tabs" role="tablist" aria-label="同步方式">
+        <button
+          className={tab === 'webdav' ? 'gen-tab on' : 'gen-tab'}
+          role="tab"
+          aria-selected={tab === 'webdav'}
+          onClick={() => setTab('webdav')}
+        >
+          WebDAV / 坚果云
+        </button>
+        <button
+          className={tab === 'git' ? 'gen-tab on' : 'gen-tab'}
+          role="tab"
+          aria-selected={tab === 'git'}
+          onClick={() => setTab('git')}
+        >
+          Git 仓库（GitCode）
+        </button>
+      </div>
+
+      {tab === 'git' ? (
+        <GitSyncView onToast={onToast} />
+      ) : (
+        <>
       {conflict && outcome && (
         <div className="card sync-conflict">
           <div className="sync-conflict-title">需要你决定方向</div>
@@ -393,6 +418,8 @@ export default function SyncView({ onToast }: Props) {
 
       {err && <div className="sync-error">{err}</div>}
       {!err && status?.last_error && !conflict && <div className="sync-warn">{status.last_error}</div>}
+        </>
+      )}
     </div>
   )
 }
