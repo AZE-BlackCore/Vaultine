@@ -74,8 +74,9 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 |---|---|
 | `Vaultine-Desktop-0.6.0-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
 | `Vaultine-Desktop-0.6.0-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
-| `Vaultine-Extension-0.6.0.zip` | 浏览器插件（Chrome / Edge / Chromium） |
-| `Vaultine-Extension-Firefox-0.6.0.zip` | 同一插件的 Firefox 版（Manifest V2） |
+| `Vaultine-Extension-0.6.0.zip` | 浏览器插件（Chrome / Edge / Chromium）· **扩展商店提交包**：仅含运行所需文件，用于上传 Edge Add-ons / Chrome Web Store |
+| `Vaultine-Extension-0.6.0-unpacked.zip` | 同一插件的解压加载版：附 native host 注册脚本与安装说明，本地加载或未上架商店时使用 |
+| `Vaultine-Extension-Firefox-0.6.0.zip` | 同一插件的 Firefox 版（Manifest V2，解压 / 临时载入） |
 | `SHA256SUMS.txt` | 本次发行全部资产的 SHA-256 清单 |
 
 ```powershell
@@ -98,9 +99,10 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 
 ### 2. 安装浏览器插件
 
-1. 将 `Vaultine-Extension-0.6.0.zip` 解压到固定目录，在 `chrome://extensions`（Edge 为 `edge://extensions`）打开开发者模式并「加载已解压的扩展程序」。
-2. 打开桌面端 **安全设置 → 浏览器插件**，填入扩展 ID（固定为 `idpikjolgodadenagichknphpbffkkhp`）并「注册到浏览器」，重启浏览器生效。
-3. Firefox 版解压后在 `about:debugging#/runtime/this-firefox` 临时载入，并按插件包内 `native-host\install-native-host.ps1` 注册。
+1. 从扩展商店（Edge Add-ons / Chrome Web Store）安装时：安装后打开 `edge://extensions`（Chrome 为 `chrome://extensions`）查看扩展卡片上分配的扩展 ID。当前尚未上架，请使用下面的解压加载方式。
+2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.6.0-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.6.0.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store，不含 native host 注册脚本，本地解压加载请用 `Vaultine-Extension-0.6.0-unpacked.zip`。
+3. 打开桌面端 **安全设置 → 浏览器插件**，填入扩展 ID 并点「注册到浏览器」，重启浏览器生效。每个浏览器 profile 各登记一次；桌面端最多同时放行 3 个 ID（Chrome、Edge 与商店版并用时按各自卡片上的 ID 填写）。
+4. Firefox 版解压后在 `about:debugging#/runtime/this-firefox` 临时载入，并按插件包内 `native-host\install-native-host.ps1` 注册。
 
 ### 3. 配置 WebDAV 同步
 
@@ -139,7 +141,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 - Windows Hello 默认关闭且只能辅助登录，改主密码后需重新开启。
 - 导入支持 Bitwarden（未加密 JSON / CSV）、本程序 JSON 与通用 CSV；KeePass `.kdbx` 与 1Password 1PIF 未实现。
 - 历史版本只保留最近 5 份；条目改密历史只保留 5 条。
-- 浏览器插件以「加载已解压的扩展程序」为主，无商店包；每个浏览器需各自注册一次，换 Windows 账户、profile 或机器也要重新注册。
+- 浏览器插件包已按 Edge 扩展商店规范整理（`Vaultine-Extension-0.6.0.zip` 为仅含运行所需文件的商店提交包），但尚未上架商店，当前通过 `Vaultine-Extension-0.6.0-unpacked.zip` 解压加载使用；从商店安装后的扩展 ID 以 `edge://extensions` 显示为准，需要在桌面端重新登记，每个浏览器需各自注册一次，换 Windows 账户、profile 或机器也要重新注册。
 - 按站点开启自动填充后，该站点被 XSS 污染时密码进入页面即可能被读取（自动填充本身的代价，默认关闭）。
 - 安装包与 exe 未做数字签名；`Program Files` 的 perMachine 安装模式未打包验证。
 - 定时同步在程序完全退出期间不运行；墓碑保留 1 年、最多 500 条。
