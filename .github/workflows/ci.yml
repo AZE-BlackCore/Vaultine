@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: ['**']
   pull_request:
     branches: [main, dev]
   workflow_dispatch:
@@ -59,10 +59,22 @@ jobs:
 
       - name: Run preflight checks
         shell: pwsh
-        run: pwsh -NoProfile -File scripts/preflight.ps1
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'preflight.log'
+          $ErrorActionPreference = 'Continue'
+          $PSNativeCommandUseErrorActionPreference = $false
+          pwsh -NoProfile -File scripts/preflight.ps1 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            "### Preflight failed (exit $code)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```text' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            Get-Content -LiteralPath $log -Tail 250 | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          }
+          exit $code
 
       - name: Build bridge and NSIS installer
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
         shell: pwsh
         run: |
           $env:CARGO_TARGET_DIR = "$PWD\build\target"
@@ -70,7 +82,7 @@ jobs:
           npx tauri build --bundles nsis
 
       - name: Package release assets
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
         shell: pwsh
         run: |
           pwsh -NoProfile -File scripts/pack.ps1 -Target All
@@ -78,10 +90,10 @@ jobs:
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Upload release assets
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev'
         uses: actions/upload-artifact@v4
         with:
-          name: Vaultine-windows-${{ github.run_number }}
+          name: Vaultine-${{ github.ref_name }}-${{ github.run_number }}
           path: |
             release/*.exe
             release/*.zip
