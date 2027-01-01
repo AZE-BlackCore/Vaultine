@@ -57,6 +57,12 @@ jobs:
         with:
           tool: cargo-audit
 
+      - name: Build browser bridge (Tauri resource prerequisite)
+        shell: pwsh
+        run: |
+          $env:CARGO_TARGET_DIR = "$PWD\build\target"
+          cargo build -p vault_bridge --release
+
       - name: Run preflight checks
         shell: pwsh
         run: |
