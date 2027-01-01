@@ -168,7 +168,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 
 ## 参与贡献
 
-欢迎提交 Issue 和 Pull Request。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
+欢迎提交 Issue 和 Pull Request。Windows 构建、测试与安装包由 [GitHub Actions](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml) 自动执行，构建产物可在对应 workflow run 的 Artifacts 中下载。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
 
 ## 许可证
 
