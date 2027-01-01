@@ -21,7 +21,7 @@ function callNative(req) {
           id: req.id,
           error: {
             code: 'host_unavailable',
-            message: `连不上桌面端（${err.message}）。请确认 Vaultine 已安装，并跑过 scripts/install-native-host.ps1。`,
+            message: `连不上桌面端（${err.message}）。请确认 Vaultine 桌面端已安装并运行，再在桌面端「安全设置 → 浏览器插件」填入本扩展 ID 并点「注册到浏览器」，然后重启浏览器。`,
           },
         });
         return;

@@ -19,15 +19,22 @@
 
 - **Git 仓库同步（GitCode）**：同步页新增「WebDAV / 坚果云」「Git 仓库（GitCode）」两个页签；Git 仓库模式把加密后的 `.vault` 作为一个文件提交到 HTTPS Git 仓库（如 GitCode 私有仓库），提交历史即版本历史，可加载并恢复任意一版（恢复会生成一个新提交，不改写历史）。访问令牌经 Windows DPAPI 保存、仅在调用 `git` 联网时临时注入请求头，不写入 `.git/config`；仓库地址只接受不带凭据的 HTTPS 地址。需要本机安装 Git for Windows，初版只支持手动同步，不自动合并条目。详见 [`docs/20270101-Git仓库同步方案.md`](docs/20270101-Git仓库同步方案.md)。
 
+### 变更
+
+- **浏览器插件按 Edge 扩展商店规范整理**：`extension/manifest.json` 移除未使用的 `activeTab` 与 `tabs` 权限，仅保留 `nativeMessaging`、`scripting`、`storage` 与 `http://*/*`、`https://*/*` 站点权限；`bridge.js` 在连不上桌面端时的提示改为引导到桌面端「安全设置 → 浏览器插件」注册扩展 ID。
+- **扩展包拆分**：`Vaultine-Extension-0.6.0.zip` 改为 Edge Add-ons / Chrome Web Store 商店提交包，只含运行所需文件（`manifest.json`、`background.js`、`bridge.js`、`content.js`、`popup.html`、`popup.css`、`popup.js` 与 4 个图标，共 11 个文件），不再混入 native host 脚本、安装说明与 Firefox 清单；新增 `Vaultine-Extension-0.6.0-unpacked.zip` 作为解压加载版（附 native host 注册脚本与安装说明）；Firefox 包同步更新 `bridge.js` 文案。`pack.ps1` 增加商店包校验：manifest 版本 / 权限白名单 / 无 `update_url` / 名称与描述长度 / 组包文件与白名单完全一致。
+
 ### 文档
 
 - README 按开源项目格式重构：新增居中页头、版本徽章、目录、特性概览、界面预览、快速开始、使用指南、安全与隐私、已知限制、文档索引与参与贡献；版本更新记录统一由本文件维护。
+- README 的浏览器插件安装说明与资产表区分「商店提交包」与「解压加载版」，并说明商店分配 ID 需在桌面端重新登记。
 
 ### 验证与打包
 
 - `preflight.ps1` 全量门禁通过（清空 `build-test\target` 后全量重编）：版本号 `0.6.0` 一致（`package.json` / `tauri.conf.json` / `src-tauri/Cargo.toml` / 扩展 manifest / 工作区 `Cargo.toml`）、`tsc --noEmit`、`vite build`、`build-test` 下 **150 个 Rust 单测全过**（`vault_crypto` 6 / `vault_core` 91 / `vault_bridge` 6 / `vault_sync` 31 / `vaultine` 16）、release 编译零告警、cargo-audit 无已知漏洞（`chrono 0.4.45` 与 `field-offset 0.3.6` 的告警不在 Windows 产物依赖图内）、`npm audit` 生产依赖 0 漏洞；exe 未签名仅告警。
 - 安装器静默安装 / 卸载实测（为不干扰本机正在运行的 0.5.1，安装到独立测试目录 `E:\AZEApps\Vaultine-060-test`）：安装退出码 0，`vaultine.exe`（5,343,232 字节，FileVersion / ProductVersion `0.6.0`）与 `vaultine-bridge.exe`（432,128 字节，`0.6.0.0`）齐全，卸载注册项与开始菜单 / 桌面快捷方式指向正确；静默卸载后测试目录、卸载注册项、快捷方式、三处 Chromium native host 注册、native-host manifest 与 `bridge.token` 全部清空（`HKCU\Software\AZE\Vaultine` 的上次安装目录值按 Tauri 模板保留，不影响使用）；`personal.vault` 与 `hello.secret` 在安装 / 卸载前后 SHA-256 完全一致。测试后已把注册项、快捷方式、native host 与 token 原样还原，未改动本机 0.5.1 安装与运行中进程。详见 [`docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md)。
-- 本地 NSIS 安装包：`Vaultine-Desktop-0.6.0-win-x64-setup.exe`，2,009,743 字节，SHA-256 `6C7147E359CC88BB0A06A1D36C928DA0764EBEE5023446BC45D00DDD6A476363`；绿色版、Chromium 扩展（28,319 字节，`2EE98886EF1E472773C5851CB7DE905F60F12203554125541A1C5B291DA186A0`）与 Firefox 扩展（27,590 字节，`7FE4994D6A0C8F384604376D6E063200DFA5BC5949CDB4C7851F0BE5FB589872`）的哈希见 `release/SHA256SUMS.txt`。
+- 扩展包按 Edge 扩展商店发布教程复查：`node scripts/autofill-selftest.mjs` 全部通过、`node scripts/extension-id.mjs` 仍输出 `idpikjolgodadenagichknphpbffkkhp`；商店提交包解压后 11 个文件与白名单完全一致、无 BOM、4 个 JS 通过 `node --check`、`7z t` 完整；manifest 为 MV3、无 `update_url`、权限仅 `nativeMessaging` / `scripting` / `storage`，代码无内联脚本、远程 URL、`eval` 或网络请求。
+- 本地 NSIS 安装包：`Vaultine-Desktop-0.6.0-win-x64-setup.exe`，2,009,743 字节，SHA-256 `6C7147E359CC88BB0A06A1D36C928DA0764EBEE5023446BC45D00DDD6A476363`；Chromium 扩展商店提交包 22,551 字节（SHA-256 `E1A8294F37338B681F851B64CA4B58C3008B15B1C06E439FCEFAF96876A2D458`）、解压加载版 27,514 字节（`37516AFDBE2E86F78459DCBAD01ECDFEEDE2C1AC0005E09B6DFEDE146B51857C`）、Firefox 扩展 27,659 字节（`FA2B5D0F1EDF61FAE1BB307C3EC9E5C04983DFC193DA764B5D6C149F1D2852E2`）；绿色版与其余资产的哈希见 `release/SHA256SUMS.txt`。
 - 发布状态：仅完成本地版本号、文档、打包与实测；**未推送、未打 `v0.6.0` tag、未创建 Release**，等待用户当轮显式指令。
 
 ## v0.5.1 · 2026-12-12
