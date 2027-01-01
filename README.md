@@ -2,7 +2,7 @@
   <h1>Vaultine</h1>
   <p><strong>密码只存在你机器上的一个加密文件里——不注册账号、不上传云端。</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.5.1-2563eb?style=flat-square" alt="Version 0.5.1" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.6.0-2563eb?style=flat-square" alt="Version 0.6.0" /></a>
     <img src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" alt="License: MIT" />
     <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078d4?style=flat-square" alt="Windows 10/11 x64" />
     <img src="https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square" alt="Tauri 2" />
@@ -49,7 +49,7 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 
 ## 界面预览
 
-> 以下截图摄于 0.5.0；0.5.1 仅在顶栏新增主题切换按钮、侧栏新增「关于」入口，整体布局未变。
+> 以下截图摄于 0.5.0：0.5.1 在顶栏新增主题切换按钮、侧栏新增「关于」入口；0.6.0 在「同步」页新增「Git 仓库（GitCode）」页签。整体布局未变，同步页以程序内实际界面为准。
 
 | 桌面端主界面 | 窄屏布局 |
 |---|---|
@@ -68,18 +68,18 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 
 ### 安装
 
-从 [GitCode Release](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.5.1) 下载对应资产：
+从 [GitCode Release](https://gitcode.com/AZE-BlackCore/Vaultine/releases) 下载 0.6.0 对应资产：
 
 | 文件 | 用途 |
 |---|---|
-| `Vaultine-Desktop-0.5.1-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
-| `Vaultine-Desktop-0.5.1-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
-| `Vaultine-Extension-0.5.1.zip` | 浏览器插件（Chrome / Edge / Chromium） |
-| `Vaultine-Extension-Firefox-0.5.1.zip` | 同一插件的 Firefox 版（Manifest V2） |
+| `Vaultine-Desktop-0.6.0-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
+| `Vaultine-Desktop-0.6.0-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
+| `Vaultine-Extension-0.6.0.zip` | 浏览器插件（Chrome / Edge / Chromium） |
+| `Vaultine-Extension-Firefox-0.6.0.zip` | 同一插件的 Firefox 版（Manifest V2） |
 | `SHA256SUMS.txt` | 本次发行全部资产的 SHA-256 清单 |
 
 ```powershell
-Get-FileHash .\Vaultine-Desktop-0.5.1-win-x64-setup.exe -Algorithm SHA256   # 核对哈希
+Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # 核对哈希
 ```
 
 > 安装包与 exe 未做数字签名，SmartScreen 可能提示「未知发布者」，请核对哈希后再放行。
@@ -98,7 +98,7 @@ Get-FileHash .\Vaultine-Desktop-0.5.1-win-x64-setup.exe -Algorithm SHA256   # �
 
 ### 2. 安装浏览器插件
 
-1. 将 `Vaultine-Extension-0.5.1.zip` 解压到固定目录，在 `chrome://extensions`（Edge 为 `edge://extensions`）打开开发者模式并「加载已解压的扩展程序」。
+1. 将 `Vaultine-Extension-0.6.0.zip` 解压到固定目录，在 `chrome://extensions`（Edge 为 `edge://extensions`）打开开发者模式并「加载已解压的扩展程序」。
 2. 打开桌面端 **安全设置 → 浏览器插件**，填入扩展 ID（固定为 `idpikjolgodadenagichknphpbffkkhp`）并「注册到浏览器」，重启浏览器生效。
 3. Firefox 版解压后在 `about:debugging#/runtime/this-firefox` 临时载入，并按插件包内 `native-host\install-native-host.ps1` 注册。
 
@@ -126,7 +126,7 @@ Get-FileHash .\Vaultine-Desktop-0.5.1-win-x64-setup.exe -Algorithm SHA256   # �
 - **WebDAV**：上传的是 `.vault` 原始字节，中间不解密；同步凭据用 Windows DPAPI 加密并绑定当前 Windows 账户。
 - **Git 仓库同步**：提交进仓库的只是加密后的 `.vault` 原始字节，仓库与提交历史里没有主密码或明文；访问令牌用 Windows DPAPI 加密后单独保存，只在调用 `git` 联网时临时注入请求头，**不写入**本地镜像仓库的 `.git/config`，也不回传界面显示；仓库地址只接受不含用户名与令牌的 `https://` 地址。
 - **权限边界**：界面进程只有受限 IPC 能力集，文件读写与导出在 Rust 侧完成；导出默认不含密码与 TOTP，含密码时给出明文警告并收紧文件权限。
-- **不收集数据**：不需要账号、不联网注册、不上传云端、不收集遥测；仅在你主动触发时访问 Have I Been Pwned 或 WebDAV 服务。
+- **不收集数据**：不需要账号、不联网注册、不上传云端、不收集遥测；仅在你主动触发时访问 Have I Been Pwned、WebDAV 服务或调用本机 `git` 访问你配置的 Git 仓库。
 - **边界说明**：挡得住捡到设备的人、同机的其他 Windows 账户与被拖走的云盘副本；**挡不住**已以你的账户运行起来的恶意软件或管理员权限进程直接读取库文件。
 
 ## 已知限制
@@ -155,7 +155,8 @@ Get-FileHash .\Vaultine-Desktop-0.5.1-win-x64-setup.exe -Algorithm SHA256   # �
 | [`docs/03-构建与验证记录.md`](docs/03-构建与验证记录.md) | 每轮改动的实测过程 |
 | [`docs/04-安全审计.md`](docs/04-安全审计.md) | 威胁模型边界、修复记录与依赖扫描结论 |
 | [`docs/05-开发与构建.md`](docs/05-开发与构建.md) | 前置依赖、常用命令、目录约定与打包脚本 |
-| [`docs/20261211-Vaultine-0.5.0-全量测试与打包验证.md`](docs/20261211-Vaultine-0.5.0-全量测试与打包验证.md) | 全量测试、安装卸载实测与资产哈希 |
+| [`docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md`](docs/20270101-Vaultine-0.6.0-全量测试与打包验证.md) | 0.6.0 全量测试、安装卸载实测与资产哈希（最新） |
+| [`docs/20261211-Vaultine-0.5.0-全量测试与打包验证.md`](docs/20261211-Vaultine-0.5.0-全量测试与打包验证.md) | 0.5.0 全量测试与打包验证（历史） |
 | [`docs/20261213-Vaultine-双分支状态与开发路线图.md`](docs/20261213-Vaultine-双分支状态与开发路线图.md) | 分支状态与路线图 |
 | [`docs/20270101-Git仓库同步方案.md`](docs/20270101-Git仓库同步方案.md) | Git 仓库同步（GitCode）的设计取舍、命令清单与版本恢复语义 |
 

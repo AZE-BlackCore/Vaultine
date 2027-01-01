@@ -10,7 +10,7 @@ Vaultine 是本地优先密码管理器：保险库是一个加密 `.vault` 文�
 
 | 分支 | 定位 | 当前基线 |
 |---|---|---|
-| `main` | Windows 正式发布分支 | `0.5.1`；HEAD 以 `git log` 为准，发布基线 `d2c4a06`，tag `v0.5.1` → `7815d51` |
+| `main` | Windows 正式发布分支 | `0.6.0`（Git 仓库同步，本地已打包待推送/发布）；HEAD 以 `git log` 为准，最近发布 tag 为 `v0.5.1` → `7815d51` |
 | `feature/harmonyos-pc` | 鸿蒙 PC（2in1）独立演进分支 | 已推送到 `origin/feature/harmonyos-pc`；HEAD 以 `git log` 为准 |
 
 硬约束：
@@ -20,7 +20,7 @@ Vaultine 是本地优先密码管理器：保险库是一个加密 `.vault` 文�
 - 跨平台 crate 改动必须同时通过 Windows 全量测试，不能只看鸿蒙构建。
 - 默认远端只保留 `main` + `dev`；`feature/harmonyos-pc` 是用户明确要求的例外，保留远端。不要新推其他 `feature/*`。
 - push、tag、建删远端分支、覆盖远端必须有用户当轮显式指令；禁止自动推送。GitCode HTTPS 令牌流程按 `00-规范\GIT_PUSH_RULES.md`，令牌零落盘；本仓库 `origin` 实际是 SSH。
-- 合并门槛：P1/P2 通过，且 Windows 0.5.1 全量测试不回归，才评估合并。合并前 `main` 始终是 Windows 发布基线。
+- 合并门槛：P1/P2 通过，且 Windows 0.6.0 全量测试不回归，才评估合并。合并前 `main` 始终是 Windows 发布基线。
 
 ## 二、先读什么
 
@@ -45,7 +45,7 @@ npm install
 npm run dev                 # 纯浏览器演示，内存数据
 npm run tauri:dev           # Tauri 桌面联调
 npm run build               # tsc --noEmit + vite build
-pwsh -File scripts\preflight.ps1   # 发版门禁：版本、构建、144 项单测、审计
+pwsh -File scripts\preflight.ps1   # 发版门禁：版本、构建、150 项单测、审计
 pwsh -File scripts\pack.ps1         # 产出 release 资产
 ```
 
@@ -85,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-harmonyos.ps1
 
 ## 六、当前优先级
 
-- `main`：0.5.1 已发布，当前无进行中功能；下一个计划版本是 0.6.0 KeePass `.kdbx` 导入。
+- `main`：0.6.0（Git 仓库同步）本地已打包，待推送与发布；后续功能按路线图排序，原 0.6.0 计划的 KeePass `.kdbx` 导入顺延到下一版本。
 - `feature/harmonyos-pc`：最高优先级是 P1，把 `vault_core` / `vault_crypto` 交叉编译为 OHOS `.so` 并通过 ohos-rs/NAPI 接入；在完成前，HAP 仍是演示模式。
 - P3 真机语义、P5 签名 APP 可以与 P1 并行准备；P4 等浏览器 `5.1.10.300+` 或真实设备再复测；P6/P7 放在核心稳定之后。
 
