@@ -9,6 +9,7 @@
     <img src="https://img.shields.io/badge/Rust-1-000000?style=flat-square" alt="Rust" />
   </p>
   <p>
+    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0">下载 0.6.0</a> ·
     <a href="https://gitcode.com/AZE-BlackCore/Vaultine">GitCode 仓库</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
     <a href="docs/01-%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1.md">架构设计</a> ·
@@ -64,11 +65,11 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 ### 系统要求
 
 - Windows 10 / 11 x64（界面基于 WebView2，Win11 自带，Win10 通常随 Edge 已安装）
-- 桌面端与浏览器插件**同号发行**；从源码构建需要 Node.js、Rust 工具链与 Tauri 2
+- 桌面端与浏览器插件**同号发行**
 
 ### 安装
 
-从 [GitCode Release](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0) 下载 0.6.0 对应资产：
+从 [GitCode Release v0.6.0](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.6.0) 下载当前版本 0.6.0 对应资产：
 
 | 文件 | 用途 |
 |---|---|
@@ -164,12 +165,7 @@ Get-FileHash .\Vaultine-Desktop-0.6.0-win-x64-setup.exe -Algorithm SHA256   # �
 
 ## 参与贡献
 
-欢迎提交 Issue 和 Pull Request。
-
-1. 从最新 `dev` 分支创建特性分支，一个分支只做一件事。
-2. 提交信息遵循 Conventional Commits；提交前运行 `preflight.ps1` 门禁（版本一致、类型检查、构建与测试）。
-3. 安全相关改动请同步更新 `docs/04-安全审计.md` 并补充测试。
-4. 反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
+欢迎提交 Issue 和 Pull Request。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
 
 ## 许可证
 
