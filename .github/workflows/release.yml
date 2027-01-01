@@ -275,7 +275,8 @@ jobs:
             gh release create $tag @paths --title $title --notes-file $notes --verify-tag
             if ($LASTEXITCODE -ne 0) { throw '创建 Release 失败' }
           }
-          gh release view $tag --json url, tagName, assets --jq '"\(.tagName) \(.url) assets=\(.assets | length)"'
+          # PowerShell 会把逗号分隔的列表拆成多个参数，--json 的值必须整体加引号。
+          gh release view $tag --json 'url,tagName,assets' --jq '"\(.tagName) \(.url) assets=\(.assets | length)"'
 
   sync-gitcode:
     name: Sync release to GitCode
