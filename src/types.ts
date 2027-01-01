@@ -202,6 +202,8 @@ export interface GitSyncStatus {
   configured: boolean
   enabled: boolean
   repo_url: string
+  /** 目标平台：由仓库地址主机名识别，`github` 或 `gitcode` */
+  provider: 'github' | 'gitcode'
   branch: string
   remote_path: string
   has_token: boolean

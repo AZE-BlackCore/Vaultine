@@ -1,4 +1,4 @@
-//! Git 版本同步的命令层：后台调用系统 `git`，把加密 `.vault` 提交到 GitCode 私有仓库。
+//! Git 版本同步的命令层：后台调用系统 `git`，把加密 `.vault` 提交到 GitCode / GitHub 私有仓库。
 //!
 //! 和 WebDAV 同步（`sync.rs`）同一套口径：
 //! - 只搬密文，锁着也能同步；
@@ -7,15 +7,19 @@
 //! - 覆盖后丢掉内存里的 `Vault` 并发 `vault-replaced`，界面回到解锁屏。
 //!
 //! `git` 提交历史就是版本历史：每次上传、每次恢复都产生一个提交。
+//! 手动同步（上传 / 恢复）时还会在仓库根目录一并维护 `README.md` 与 `CHANGELOG.md`（更新记录），
+//! 两份文件只写受控字段并做脱敏（见 `vault_sync::repo_docs`），与 `.vault` 落在同一个提交里。
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
 use vault_sync::git::{DEFAULT_BRANCH, DEFAULT_REMOTE_PATH, MAX_HISTORY};
+use vault_sync::repo_docs::MAX_DOC_ENTRIES;
 use vault_sync::{
-    blob_hash, decide_git, validate_branch, validate_remote_path, validate_repo_url, Git,
-    GitAction, GitCommit,
+    blob_hash, decide_git, mask_device, render_changelog, render_readme, validate_branch,
+    validate_remote_path, validate_repo_url, DocAction, DocEntry, Git, GitAction, GitCommit,
+    GitProvider, CHANGELOG_PATH, README_PATH,
 };
 
 use crate::dpapi::{dpapi_protect, dpapi_unprotect};
@@ -160,6 +164,8 @@ pub struct GitSyncStatus {
     pub configured: bool,
     pub enabled: bool,
     pub repo_url: String,
+    /// 目标平台：`github` / `gitcode`（由仓库地址主机名决定）
+    pub provider: String,
     pub branch: String,
     pub remote_path: String,
     pub has_token: bool,
@@ -199,6 +205,7 @@ fn status_of(vault_path: &Path, data_dir: &Path) -> GitSyncStatus {
     GitSyncStatus {
         configured: cfg.is_complete(),
         enabled: cfg.enabled,
+        provider: GitProvider::from_url(&cfg.repo_url).slug().to_string(),
         repo_url: cfg.repo_url,
         branch: cfg.branch,
         remote_path: cfg.remote_path,
@@ -240,10 +247,73 @@ fn header_of(bytes: &[u8]) -> Option<vault_core::Header> {
 
 fn commit_message(bytes: &[u8], verb: &str) -> String {
     match header_of(bytes) {
-        Some(h) if !h.device_id.is_empty() => format!("vault: {verb} rev {} · {}", h.revision, h.device_id),
+        // 提交说明同样只写掩码后的设备标识：完整设备 UUID 不再进入仓库提交历史
+        Some(h) if !h.device_id.is_empty() => {
+            format!("vault: {verb} rev {} · {}", h.revision, mask_device(&h.device_id))
+        }
         Some(h) => format!("vault: {verb} rev {}", h.revision),
         None => format!("vault: {verb}"),
     }
+}
+
+/// 把历史提交说明归类成受控的动作标签（不直接搬运原始说明文本）。
+fn history_action(subject: &str) -> DocAction {
+    let s = subject.trim();
+    match s.strip_prefix("vault: restore") {
+        Some(rest) => DocAction::Restore {
+            from: rest.split_whitespace().next().unwrap_or("").to_string(),
+        },
+        None => DocAction::Update,
+    }
+}
+
+/// 生成要随 `.vault` 一起提交的仓库文档：`README.md` 与 `CHANGELOG.md`（更新记录）。
+///
+/// 只取受控字段（版本号、UTC 时间、字节数、动作、短哈希、掩码设备标识）；
+/// 旧提交的原始说明不会写进文档，避免把其中可能存在的完整设备标识带过去。
+fn build_repo_docs(
+    git: &Git,
+    branch: &str,
+    remote_path: &str,
+    bytes: &[u8],
+    action: DocAction,
+    now: u64,
+) -> (String, String) {
+    let header = header_of(bytes);
+    let mut entries = vec![DocEntry {
+        short: None,
+        time: now,
+        revision: header.as_ref().map(|h| h.revision),
+        device_id: header.as_ref().map(|h| h.device_id.clone()).unwrap_or_default(),
+        bytes: bytes.len() as u64,
+        action,
+    }];
+
+    if let Ok(list) = git.log(MAX_DOC_ENTRIES.saturating_sub(1)) {
+        for c in list {
+            let blob = git.file_at(&c.hash).ok().flatten();
+            let h = blob.as_deref().and_then(header_of);
+            entries.push(DocEntry {
+                short: Some(c.hash.clone()),
+                time: c.time,
+                revision: h.as_ref().map(|h| h.revision),
+                device_id: h.as_ref().map(|h| h.device_id.clone()).unwrap_or_default(),
+                bytes: if c.size > 0 { c.size } else { blob.map(|b| b.len() as u64).unwrap_or(0) },
+                action: history_action(&c.subject),
+            });
+        }
+    }
+
+    let readme = render_readme(branch, remote_path, &entries[0]);
+    let changelog = render_changelog(&entries);
+    (readme, changelog)
+}
+
+fn doc_files(readme: String, changelog: String) -> Vec<(String, Vec<u8>)> {
+    vec![
+        (README_PATH.to_string(), readme.into_bytes()),
+        (CHANGELOG_PATH.to_string(), changelog.into_bytes()),
+    ]
 }
 
 fn run_sync_git(
@@ -306,9 +376,22 @@ fn run_sync_git(
         GitAction::Upload { first_time } => {
             let bytes = local_bytes.ok_or_else(|| "本地没有保险库文件，无法上传".to_string())?;
             let msg = commit_message(&bytes, "update");
-            let commit = p
-                .git
-                .commit_and_push(&bytes, &msg, remote_head.as_deref())?;
+            // 手动同步：连同脱敏后的 README.md 与更新记录一起提交（同一个提交，不额外多出版本）
+            let action = if first_time { DocAction::Initial } else { DocAction::Update };
+            let (readme, changelog) = build_repo_docs(
+                &p.git,
+                &file.config.branch,
+                &file.config.remote_path,
+                &bytes,
+                action,
+                now,
+            );
+            let commit = p.git.commit_and_push_with_files(
+                &bytes,
+                &doc_files(readme, changelog),
+                &msg,
+                remote_head.as_deref(),
+            )?;
             file.last_blob = Some(blob_hash(&bytes));
             file.last_commit = Some(commit.clone());
             file.last_synced_at = Some(now);
@@ -318,9 +401,9 @@ fn run_sync_git(
             Ok(GitSyncOutcome {
                 action: "uploaded".into(),
                 reason: if first_time {
-                    "仓库原本没有保险库，已上传并生成第一个版本".into()
+                    "仓库原本没有保险库，已上传并生成第一个版本（README.md 与更新记录已一并生成）".into()
                 } else {
-                    "本地有改动，已上传并生成新版本".into()
+                    "本地有改动，已上传并生成新版本（README.md 与更新记录已同步更新）".into()
                 },
                 commit: Some(commit),
                 remote_revision: h.as_ref().map(|h| h.revision),
@@ -554,13 +637,25 @@ pub async fn git_sync_restore(app: AppHandle, commit: String) -> Result<GitSyncO
         backup_local(&vault_path);
         write_local_atomic(&vault_path, &bytes)?;
 
+        let now = vault_core::now_secs();
         let short: String = commit.chars().take(7).collect();
         let msg = format!("vault: restore {}", short);
-        let new_commit = p
-            .git
-            .commit_and_push(&bytes, &msg, remote_head.as_deref())?;
+        // 恢复也产生新提交：README.md 与更新记录同步刷新，动作记为「恢复旧版本」
+        let (readme, changelog) = build_repo_docs(
+            &p.git,
+            &file.config.branch,
+            &file.config.remote_path,
+            &bytes,
+            DocAction::Restore { from: short.clone() },
+            now,
+        );
+        let new_commit = p.git.commit_and_push_with_files(
+            &bytes,
+            &doc_files(readme, changelog),
+            &msg,
+            remote_head.as_deref(),
+        )?;
 
-        let now = vault_core::now_secs();
         file.last_blob = Some(blob_hash(&bytes));
         file.last_commit = Some(new_commit.clone());
         file.last_synced_at = Some(now);
@@ -583,4 +678,53 @@ pub async fn git_sync_restore(app: AppHandle, commit: String) -> Result<GitSyncO
     let outcome = joined.map_err(|e| e.to_string())??;
     reset_in_memory(&app, &outcome.action, outcome.at);
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fake_vault_bytes(device: &str, revision: u64) -> Vec<u8> {
+        let header = format!(
+            r#"{{"format":"vaultine","version":2,"kdf":{{"m_cost":8192,"t_cost":1,"p":1}},"salt":"AAAA","cipher":"chacha20poly1305","device_id":"{device}","revision":{revision},"created_at":1700000000,"updated_at":1700000000,"note":""}}"#
+        );
+        let mut out = Vec::new();
+        out.extend_from_slice(b"VLTN");
+        out.push(2);
+        out.extend_from_slice(&(header.len() as u32).to_le_bytes());
+        out.extend_from_slice(header.as_bytes());
+        out
+    }
+
+    #[test]
+    fn commit_message_masks_device_id() {
+        let bytes = fake_vault_bytes("3f2a9c1e-7b54-4d0a-9e6f-0123456789ab", 4);
+        let msg = commit_message(&bytes, "update");
+        assert_eq!(msg, "vault: update rev 4 · 3f2a****");
+        assert!(!msg.contains("7b54"));
+        assert!(!msg.contains("0123456789ab"));
+        // 读不到头部时不带设备信息
+        assert_eq!(commit_message(b"not a vault", "update"), "vault: update");
+    }
+
+    #[test]
+    fn history_actions_are_classified_without_copying_text() {
+        assert_eq!(history_action("vault: update rev 3 · 3f2a9c1e"), DocAction::Update);
+        assert_eq!(
+            history_action("vault: restore abc1234"),
+            DocAction::Restore { from: "abc1234".into() }
+        );
+        // 任意说明（哪怕带原始设备标识、换行、Markdown）都只归类为普通更新，文本不会进入文档
+        assert_eq!(history_action("update rev 4 · 3f2a9c1e-7b54-4d0a-9e6f-0123456789ab"), DocAction::Update);
+        assert_eq!(history_action(""), DocAction::Update);
+    }
+
+    #[test]
+    fn doc_files_use_repo_root_paths() {
+        let files = doc_files("# readme".into(), "# log".into());
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].0, README_PATH);
+        assert_eq!(files[1].0, CHANGELOG_PATH);
+        assert_eq!(files[0].1, b"# readme".to_vec());
+    }
 }

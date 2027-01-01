@@ -1,4 +1,4 @@
-//! Git 版本同步：把加密后的 `.vault` 作为一个文件提交到 Git 仓库（GitCode 私有仓库）。
+//! Git 版本同步：把加密后的 `.vault` 作为一个文件提交到 Git 仓库（GitCode / GitHub 私有仓库）。
 //!
 //! 设计取舍：
 //! - **只调用系统 `git`**，不引 libgit2 / gitoxide：同步只用 fetch / show / commit / push 四个动作，
@@ -7,6 +7,8 @@
 //! - **令牌不落盘**：remote 里只存不带凭据的 https 地址；令牌由桌面端 DPAPI 单独存，
 //!   每次联网调用时用 `-c http.extraHeader=...` 临时注入，不写进 `.git/config`。
 //! - **一次提交就是一个版本**：上传、恢复旧版都会产生一次提交，`git log` 即版本历史。
+//! - **平台差异只在认证头**：GitCode（GitLab 系）用 `oauth2:<token>`，GitHub 用 `x-access-token:<token>`，
+//!   其余 git 命令完全一致。
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use sha1::{Digest, Sha1};
@@ -21,6 +23,75 @@ pub const MAX_HISTORY: usize = 50;
 const AUTHOR_NAME_ARG: &str = "user.name=Vaultine";
 const AUTHOR_EMAIL_ARG: &str = "user.email=vaultine@users.noreply.gitcode.com";
 
+// ---------------------------------------------------------------- 托管平台
+
+/// 同步目标平台：决定 git over HTTPS 的 Basic 认证用户名。
+///
+/// 只按主机名区分，不改变仓库地址校验口径（只接受不带凭据的 https 地址）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GitProvider {
+    /// GitCode（GitLab 系）：用户名 `oauth2`，密码为访问令牌。
+    GitCode,
+    /// GitHub：用户名 `x-access-token`，密码为 Personal Access Token（经典 / 细粒度均可）。
+    GitHub,
+}
+
+impl GitProvider {
+    /// 按仓库地址的主机名识别：`github.com`（及其子域）→ GitHub，其余沿用 GitCode / GitLab 系口径。
+    pub fn from_url(url: &str) -> Self {
+        let trimmed = url.trim();
+        // 主机名不区分大小写：先整体转小写再剥协议头
+        let lower = trimmed.to_ascii_lowercase();
+        let rest = lower
+            .strip_prefix("https://")
+            .or_else(|| lower.strip_prefix("http://"))
+            .unwrap_or(lower.as_str());
+        let host = rest
+            .split(['/', ':'])
+            .next()
+            .unwrap_or("");
+        if host == "github.com" || host.ends_with(".github.com") {
+            Self::GitHub
+        } else {
+            Self::GitCode
+        }
+    }
+
+    /// 给界面用的平台标识（小写）。
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::GitCode => "gitcode",
+            Self::GitHub => "github",
+        }
+    }
+
+    /// 给人看的平台名。
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::GitCode => "GitCode",
+            Self::GitHub => "GitHub",
+        }
+    }
+
+    /// git over HTTPS 的 Basic 用户名。
+    pub fn username(self) -> &'static str {
+        match self {
+            Self::GitCode => "oauth2",
+            Self::GitHub => "x-access-token",
+        }
+    }
+
+    /// 构造 `http.extraHeader` 的值：`AUTHORIZATION: Basic base64("<user>:<token>")`。
+    ///
+    /// 令牌只出现在本次进程的参数里，不写进 `.git/config`，也不拼进 URL。
+    pub fn auth_header(self, token: &str) -> String {
+        format!(
+            "AUTHORIZATION: Basic {}",
+            B64.encode(format!("{}:{}", self.username(), token))
+        )
+    }
+}
+
 // ---------------------------------------------------------------- 校验
 
 /// 仓库地址：只接受不带凭据的 https 地址。令牌单独走 DPAPI，不允许塞进 URL（会落进 .git/config）。
@@ -31,7 +102,7 @@ pub fn validate_repo_url(raw: &str) -> Result<String, String> {
     }
     let lower = url.to_ascii_lowercase();
     if !lower.starts_with("https://") {
-        return Err("仓库地址必须以 https:// 开头（GitCode 形如 https://gitcode.com/<用户>/<仓库>.git）".into());
+        return Err("仓库地址必须以 https:// 开头（GitCode 形如 https://gitcode.com/<用户>/<仓库>.git，GitHub 形如 https://github.com/<用户>/<仓库>.git）".into());
     }
     let rest = &url["https://".len()..];
     if rest.is_empty() || !rest.contains('/') {
@@ -172,6 +243,7 @@ pub struct Git {
     branch: String,
     remote_path: String,
     token: String,
+    provider: GitProvider,
 }
 
 impl Git {
@@ -188,18 +260,25 @@ impl Git {
         if token.trim().is_empty() {
             return Err("还没有填写访问令牌".into());
         }
+        let provider = GitProvider::from_url(&url);
         Ok(Self {
             repo_dir: repo_dir.to_path_buf(),
             url,
             branch,
             remote_path,
             token: token.trim().to_string(),
+            provider,
         })
     }
 
+    /// 当前同步目标平台（由仓库地址主机名决定）。
+    pub fn provider(&self) -> GitProvider {
+        self.provider
+    }
+
     fn auth_header(&self) -> String {
-        // GitLab 系（GitCode）的 git over HTTPS：Basic base64("oauth2:<token>")
-        format!("AUTHORIZATION: Basic {}", B64.encode(format!("oauth2:{}", self.token)))
+        // GitCode / GitLab 系用 oauth2:<token>；GitHub 用 x-access-token:<token>（经典与细粒度 PAT 通用）
+        self.provider.auth_header(&self.token)
     }
 
     fn command(&self, network: bool) -> Command {
@@ -257,11 +336,16 @@ impl Git {
             || low.contains("could not read password")
             || low.contains("http basic: access denied")
             || low.contains("invalid username or token")
+            || low.contains("bad credentials")
+            || low.contains("support for password authentication was removed")
             || low.contains("403")
             || low.contains("401")
             || low.contains("access denied")
         {
-            return "Git 认证失败：请检查访问令牌是否有效、是否勾选了仓库读写权限，以及仓库地址是否填对".into();
+            return format!(
+                "{} 认证失败：请检查访问令牌是否有效、是否勾选了仓库读写权限，以及仓库地址是否填对",
+                self.provider.label()
+            );
         }
         if low.contains("repository not found") || low.contains("project not found") {
             return "仓库不存在或没有权限：请确认这是私有仓库的 https 地址，且令牌属于有权限的账号".into();
@@ -341,12 +425,27 @@ impl Git {
         Ok(())
     }
 
-    /// 写入文件 → 提交 → 推送到远端分支，返回新提交哈希。
+    /// 写入 `.vault` → 提交 → 推送到远端分支，返回新提交哈希。
     ///
     /// `remote_head` 是刚 fetch 到的远端 HEAD；传 `None` 表示远端还没有这个分支（首次推送）。
     pub fn commit_and_push(
         &self,
         bytes: &[u8],
+        message: &str,
+        remote_head: Option<&str>,
+    ) -> Result<String, String> {
+        self.commit_and_push_with_files(bytes, &[], message, remote_head)
+    }
+
+    /// 同 `commit_and_push`，但把额外文件（如仓库根目录的 `README.md` 与 `CHANGELOG.md`）
+    /// 与 `.vault` 放进**同一个提交**：一次手动同步仍只产生一个版本提交。
+    ///
+    /// 额外文件的路径同样要过 `validate_remote_path`，不允许指向 `.git` 或跳出仓库。
+    /// `.vault` 本身没有变化时不会提交（也不会留下只改文档的空提交）。
+    pub fn commit_and_push_with_files(
+        &self,
+        bytes: &[u8],
+        extra_files: &[(String, Vec<u8>)],
         message: &str,
         remote_head: Option<&str>,
     ) -> Result<String, String> {
@@ -383,23 +482,41 @@ impl Git {
             };
         }
 
-        self.check(
-            &[
-                "-c",
-                AUTHOR_NAME_ARG,
-                "-c",
-                AUTHOR_EMAIL_ARG,
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "-m",
-                message,
-                "--",
-                &self.remote_path,
-            ],
-            false,
-        )?;
+        // 额外的仓库文档（README.md / CHANGELOG.md 等）与密文同一个提交
+        let mut paths: Vec<String> = vec![self.remote_path.clone()];
+        for (raw_path, content) in extra_files {
+            let path = validate_remote_path(raw_path)?;
+            if path == self.remote_path {
+                return Err("仓库文档路径不能与保险库文件路径相同".into());
+            }
+            let file_target = self.repo_dir.join(&path);
+            if let Some(dir) = file_target.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| format!("创建仓库内目录失败：{e}"))?;
+            }
+            std::fs::write(&file_target, content).map_err(|e| format!("写入仓库文档失败：{e}"))?;
+            paths.push(path);
+        }
+        if !extra_files.is_empty() {
+            let mut add_args: Vec<&str> = vec!["add", "--"];
+            add_args.extend(paths.iter().map(String::as_str));
+            self.check(&add_args, false)?;
+        }
+
+        let mut commit_args: Vec<&str> = vec![
+            "-c",
+            AUTHOR_NAME_ARG,
+            "-c",
+            AUTHOR_EMAIL_ARG,
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            message,
+            "--",
+        ];
+        commit_args.extend(paths.iter().map(String::as_str));
+        self.check(&commit_args, false)?;
 
         let push = self.run(&["push", "-q", "origin", &format!("HEAD:refs/heads/{}", self.branch)], true)?;
         if !push.status.success() {
@@ -517,6 +634,44 @@ mod tests {
     }
 
     #[test]
+    fn provider_detection_and_auth_headers() {
+        // GitHub 主机（含 www.）识别为 GitHub
+        assert_eq!(GitProvider::from_url("https://github.com/AZE-BlackCore/Vaultine.git"), GitProvider::GitHub);
+        assert_eq!(GitProvider::from_url("https://www.github.com/a/b"), GitProvider::GitHub);
+        assert_eq!(GitProvider::from_url("  https://GitHub.com/a/b.git "), GitProvider::GitHub);
+        // GitCode 及其他自建 GitLab 继续走 oauth2
+        assert_eq!(GitProvider::from_url("https://gitcode.com/AZE-BlackCore/Vaultine.git"), GitProvider::GitCode);
+        assert_eq!(GitProvider::from_url("https://git.example.com/a/b.git"), GitProvider::GitCode);
+        // 不带协议头也能按主机名识别
+        assert_eq!(GitProvider::from_url("github.com/a/b"), GitProvider::GitHub);
+        assert_eq!(GitProvider::GitHub.slug(), "github");
+        assert_eq!(GitProvider::GitCode.slug(), "gitcode");
+        assert_eq!(GitProvider::GitHub.label(), "GitHub");
+        assert_eq!(GitProvider::GitCode.label(), "GitCode");
+
+        // 认证头：GitHub = Basic base64("x-access-token:<token>")
+        let gh = GitProvider::GitHub.auth_header("ghp_demo");
+        assert_eq!(gh, format!("AUTHORIZATION: Basic {}", B64.encode("x-access-token:ghp_demo")));
+        // GitCode = Basic base64("oauth2:<token>")
+        let gc = GitProvider::GitCode.auth_header("demo");
+        assert_eq!(gc, format!("AUTHORIZATION: Basic {}", B64.encode("oauth2:demo")));
+        // 解出来的用户名各自正确
+        let decoded = String::from_utf8(B64.decode(gh.trim_start_matches("AUTHORIZATION: Basic ")).unwrap()).unwrap();
+        assert!(decoded.starts_with("x-access-token:"));
+
+        // GitHub 地址同样能通过 URL 校验并选中 GitHub provider
+        let g = Git::new(
+            std::path::Path::new("unused"),
+            "https://github.com/AZE-BlackCore/vault-store.git",
+            "main",
+            "vault/personal.vault",
+            "ghp_demo",
+        )
+        .unwrap();
+        assert_eq!(g.provider(), GitProvider::GitHub);
+    }
+
+    #[test]
     fn local_bare_repo_roundtrip() {
         if !git_available() {
             eprintln!("跳过：本机没有 git");
@@ -537,6 +692,7 @@ mod tests {
             branch: "main".into(),
             remote_path: "vault/personal.vault".into(),
             token: "dummy".into(),
+            provider: GitProvider::GitCode,
         };
 
         // 空仓库：fetch 返回 None
@@ -566,6 +722,52 @@ mod tests {
 
         // 工作区对齐远端口令路径可用
         g.reset_to_remote(&head2).unwrap();
+
+        // 带仓库文档的提交：README.md 与 CHANGELOG.md 和 .vault 落在同一个提交里
+        let b3 = b"VLTN third version bytes!!";
+        let docs = vec![
+            ("README.md".to_string(), b"# Vaultine repo\n".to_vec()),
+            ("CHANGELOG.md".to_string(), b"# changelog\n".to_vec()),
+        ];
+        let c3 = g.commit_and_push_with_files(b3, &docs, "vault: rev 3", Some(&head2)).unwrap();
+        assert_ne!(c3, c2);
+        let head3 = g.fetch().unwrap().unwrap();
+        assert_eq!(head3, c3);
+        // 文档与密文都在最新提交里，且版本历史只多了一条（文档没有另起提交）
+        let show_tree = Command::new("git")
+            .arg("-C")
+            .arg(base.join("repo"))
+            .args(["ls-tree", "-r", "--name-only", &head3])
+            .output()
+            .unwrap();
+        let names = String::from_utf8_lossy(&show_tree.stdout).replace('\r', "");
+        assert!(names.lines().any(|l| l == "README.md"), "{names}");
+        assert!(names.lines().any(|l| l == "CHANGELOG.md"), "{names}");
+        assert!(names.lines().any(|l| l == "vault/personal.vault"), "{names}");
+        let log3 = g.log(10).unwrap();
+        assert_eq!(log3.len(), 3);
+        assert_eq!(log3[0].hash, c3);
+
+        // 密文没变化时不会留下只改文档的空提交
+        let same = g
+            .commit_and_push_with_files(
+                b3,
+                &[("README.md".to_string(), b"# changed docs only\n".to_vec())],
+                "vault: rev 3 again",
+                Some(&head3),
+            )
+            .unwrap();
+        assert_eq!(same, head3);
+        assert_eq!(g.fetch().unwrap().unwrap(), head3);
+
+        // 文档里允许的路径同样受限：不能写 .git 或跳出仓库
+        let bad = g.commit_and_push_with_files(
+            b"VLTN fourth version bytes!",
+            &[(".git/config".to_string(), b"evil".to_vec())],
+            "vault: rev 4",
+            Some(&head3),
+        );
+        assert!(bad.is_err());
 
         let _ = std::fs::remove_dir_all(&base);
     }
