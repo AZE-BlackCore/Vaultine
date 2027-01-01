@@ -11,6 +11,10 @@ import type {
   Entry,
   EntryPreview,
   GenOptions,
+  GitCommitInfo,
+  GitSyncConfigInput,
+  GitSyncOutcome,
+  GitSyncStatus,
   HealthReport,
   HelloErrorInfo,
   HelloStatus,
@@ -664,6 +668,45 @@ export const api = {
     return invoke<SyncStatus>('sync_set_auto', { minutes })
   },
 
+  /* ------------------------------------------------------------- Git 仓库同步 */
+
+  async gitSyncStatus(): Promise<GitSyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<GitSyncStatus>('git_sync_status')
+  },
+
+  /** 保存配置。令牌为 `null` 时沿用已存的那个，为 `''` 时清除。 */
+  async gitSyncSaveConfig(config: GitSyncConfigInput): Promise<GitSyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<GitSyncStatus>('git_sync_save_config', { config })
+  },
+
+  async gitSyncTest(config: GitSyncConfigInput): Promise<string> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<string>('git_sync_test', { config })
+  },
+
+  async gitSyncNow(direction: 'auto' | 'upload' | 'download' = 'auto'): Promise<GitSyncOutcome> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<GitSyncOutcome>('git_sync_now', { direction })
+  },
+
+  async gitSyncDisconnect(): Promise<GitSyncStatus> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<GitSyncStatus>('git_sync_disconnect')
+  },
+
+  /** 仓库里改过保险库文件的提交，新的在前。 */
+  async gitSyncHistory(limit = 20): Promise<GitCommitInfo[]> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<GitCommitInfo[]>('git_sync_history', { limit })
+  },
+
+  /** 恢复某个历史版本：本地被替换，同时在仓库里生成一个新提交。 */
+  async gitSyncRestore(commit: string): Promise<GitSyncOutcome> {
+    if (!isDesktop) throw new Error('演示模式没有同步')
+    return invoke<GitSyncOutcome>('git_sync_restore', { commit })
+  },
   /* ------------------------------------------------------- Windows Hello */
 
   async helloStatus(): Promise<HelloStatus> {

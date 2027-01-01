@@ -21,7 +21,7 @@ use crate::dpapi::{dpapi_protect, dpapi_unprotect};
 use crate::AppState;
 
 /// 同一时刻只允许一个同步在跑：两个同步线程互相覆盖，最后写谁赢全看调度。
-static SYNCING: AtomicBool = AtomicBool::new(false);
+pub(crate) static SYNCING: AtomicBool = AtomicBool::new(false);
 
 fn cfg_paths(data_dir: &Path) -> (PathBuf, PathBuf) {
     let dir = data_dir.join("sync");
@@ -77,7 +77,7 @@ pub struct SyncOutcome {
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Direction {
+pub(crate) enum Direction {
     Auto,
     Upload,
     Download,
@@ -149,7 +149,7 @@ fn prepare(vault_path: &Path, data_dir: &Path, cfg: SyncConfig) -> Result<Prepar
     Ok(Prepared { vault_path: vault_path.to_path_buf(), cfg, dav })
 }
 
-fn backup_local(path: &Path) {
+pub(crate) fn backup_local(path: &Path) {
     // 覆盖前留一手：备份失败只打日志，不阻断——但成功时用户的旧库一定能退回去
     if let Err(e) = vault_core::backup::backup_before_write(path) {
         eprintln!("同步前本地快照失败（继续）：{e}");
@@ -157,7 +157,7 @@ fn backup_local(path: &Path) {
 }
 
 /// 把远端字节落到本地：tmp + fsync + rename，和正常保存走同一套原子替换。
-fn write_local_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_local_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let tmp = path.with_extension("vault.sync-tmp");
     {

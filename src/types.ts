@@ -196,6 +196,52 @@ export interface SyncConfigInput {
   password: string | null
 }
 
+/* ---------------------------------------------------------- Git 仓库同步 */
+
+export interface GitSyncStatus {
+  configured: boolean
+  enabled: boolean
+  repo_url: string
+  branch: string
+  remote_path: string
+  has_token: boolean
+  git_available: boolean
+  last_synced_at: number | null
+  last_error: string | null
+  last_commit: string | null
+  local_revision: number | null
+}
+
+export type GitSyncAction = 'uploaded' | 'downloaded' | 'up_to_date' | 'conflict' | 'restored'
+
+export interface GitSyncOutcome {
+  action: GitSyncAction
+  reason: string
+  commit: string | null
+  remote_revision: number | null
+  remote_device: string | null
+  at: number
+}
+
+/** 仓库里的一个版本：一次提交对应一份 `.vault` 快照 */
+export interface GitCommitInfo {
+  hash: string
+  short: string
+  /** 提交时间（Unix 秒） */
+  time: number
+  subject: string
+  size: number
+}
+
+export interface GitSyncConfigInput {
+  enabled: boolean
+  repo_url: string
+  branch: string
+  remote_path: string
+  /** `null` 表示沿用已保存的令牌；`''` 表示清除 */
+  token: string | null
+}
+
 /** Windows Hello 解锁的可用状态 */
 export interface HelloStatus {
   /** 这台机器 / 这个账户能不能用（有 PIN 或已录入生物识别） */
