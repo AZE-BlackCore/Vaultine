@@ -117,7 +117,8 @@ if ($remoteTag) {
 } elseif ($DryRun) {
     Note "DryRun：跳过 git push refs/tags/$Tag"
 } else {
-    git -c $instead push $pushUrl "refs/tags/$Tag:refs/tags/$Tag"
+    # 用 ${Tag}：写成 "$Tag:refs..." 时 PowerShell 会把 "$Tag:refs" 当成作用域/驱动器变量，展开成空串。
+    git -c $instead push $pushUrl "refs/tags/${Tag}:refs/tags/${Tag}"
     if ($LASTEXITCODE -ne 0) { throw "推送 tag $Tag 到 GitCode 失败" }
     Ok "tag $Tag 已推送"
 }
