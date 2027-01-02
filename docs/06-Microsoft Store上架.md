@@ -8,20 +8,20 @@
 
 | 项 | 值 |
 |---|---|
-| 产物文件名 | `Vaultine-Desktop-<ver>-win-x64-store-setup.exe`（位于 `release\`，随 GitHub Release 发布） |
+| 产物文件名 | `Vaultine-Desktop-<ver>-win-x64-store-setup.exe`（位于 `release\`；仅配置代码签名证书时随 GitHub Release 发布，未配置时不构建、不发布） |
 | 构建配置 | `src-tauri/tauri.microsoftstore.conf.json` 叠加在 `src-tauri/tauri.conf.json` 上 |
 | WebView2 | `webviewInstallMode: offlineInstaller`（silent=true）：离线安装包，安装时不联网下载 WebView2，实测安装包约 287 MB |
 | 安装器 | NSIS（`installMode: currentUser`，与普通版相同的 `nsis/hooks.nsh` 卸载清理钩子） |
 | 静默安装参数 | `/S`（大写 S）；静默卸载参数 `/S` |
 | 静默装/卸范围 | 当前用户，安装到 `%LOCALAPPDATA%\Vaultine`，不弹 UI |
-| 代码签名 | 流水线检测到 `WINDOWS_CERTIFICATE` secret 时自动用 `signtool` 签名 `vaultine.exe`、`vaultine-bridge.exe`、`store-setup.exe` 及 Tauri 调用的所有 PE |
+| 代码签名 | 流水线检测到 `WINDOWS_CERTIFICATE` secret 时自动用 `signtool` 签名 `vaultine.exe`、`vaultine-bridge.exe`、`store-setup.exe` 及 Tauri 调用的所有 PE；未配置时跳过整个商店包构建，不发布未签名包 |
 
 流水线顺序（`release.yml` 的 `build-package`）：
 
 1. `npx tauri build --bundles nsis` 构建普通 NSIS 安装包；
 2. `scripts/pack.ps1 -Target All` 产出普通安装包、绿色版与扩展包；
-3. `scripts/build-store.ps1` 用商店配置重新打包（增量编译），复制为 `release\Vaultine-Desktop-<ver>-win-x64-store-setup.exe`，重算 `release\SHA256SUMS.txt`；
-4. 后续的 `publish-github` / `sync-gitcode` 自动带上该资产。
+3. **仅当配置了 `WINDOWS_CERTIFICATE`**：`scripts/build-store.ps1` 用商店配置重新打包（增量编译），复制为 `release\Vaultine-Desktop-<ver>-win-x64-store-setup.exe`，重算 `release\SHA256SUMS.txt`；未配置证书时跳过此步并清除任何 `*-store-setup.exe`；
+4. 后续的 `publish-github` / `sync-gitcode` 在已签名时自动带上该资产；未配置证书时 Release 中不包含也不发布未签名商店安装包。
 
 ## 二、GitHub Secrets（代码签名）
 
@@ -44,7 +44,7 @@ Microsoft Store 的 EXE/MSI 提交要求安装器以及安装器内部所有 PE 
 
 - 由 Microsoft Trusted Root Program 内的 CA 签发，用途为 Code Signing；
 - 私钥可导出为 PFX；
-- 未配置 `WINDOWS_CERTIFICATE` 时流水线仍会产出商店安装包，但会输出 `::warning title=Unsigned Microsoft Store installer::`，未签名包不能通过商店认证。
+- 未配置 `WINDOWS_CERTIFICATE` 时流水线会输出 `::warning title=Unsigned Microsoft Store installer skipped::` 并跳过商店安装包构建，不产出、不上传、不发布未签名商店包；本地仍可手动运行 `build-store.ps1` 生成未签名包做安装验证，但不能用于商店提交。
 
 可选环境变量（本地构建时用）：`VAULTINE_SIGN_TIMESTAMP_URL`，默认 `http://timestamp.digicert.com`。
 
@@ -67,7 +67,7 @@ pwsh -NoProfile -File scripts\build-store.ps1
 
 - 脚本会检查 `src-tauri/tauri.microsoftstore.conf.json` 的 `webviewInstallMode` 是否为 `offlineInstaller`，不是则直接失败；
 - 配置了证书时，`build-store.ps1` 先用 `sign-windows.ps1` 签 `vaultine-bridge.exe`，再通过临时 Tauri 配置注入 `signCommand`（调用 `sign-windows.ps1`）让 Tauri 签名主程序与最终安装器；
-- 构建完成后逐个校验 `vaultine.exe`、`vaultine-bridge.exe`、`store-setup.exe` 的 Authenticode 状态；配置了证书但检出 `NotSigned` 会直接失败；
+- 构建完成后逐个校验 `vaultine.exe`、`vaultine-bridge.exe`、`store-setup.exe` 的 Authenticode 状态；配置了证书但签名状态不是 `Valid` 会直接失败；
 - 首次使用 `offlineInstaller` 时 Tauri 会下载 WebView2 离线安装器（约 127 MB），CI 需要外网访问。
 
 ## 四、Partner Center 提交步骤

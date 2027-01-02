@@ -205,7 +205,7 @@ Triggers: `workflow_run` (CI completed), `push` to `main`, `workflow_dispatch`; 
 | Job | When | What |
 |---|---|---|
 | `merge-dev-into-main` | CI triggered by a dev push succeeded | `git merge --no-ff <dev commit>` and push `main`; skipped if already on main |
-| `build-package` | Merge succeeded, or push to main / manual dispatch | Re-run full tests → `npx tauri build --bundles nsis` → `pack.ps1 -Target All` → verify 6 assets → upload artifact |
+| `build-package` | Merge succeeded, or push to main / manual dispatch | Re-run full tests → `npx tauri build --bundles nsis` → `pack.ps1 -Target All` → build the signed offline-WebView2 Store installer with `build-store.ps1` only when a signing certificate is configured (otherwise skipped and never published unsigned) → verify 6 assets (7 when signed) → upload artifact |
 | `publish-github` | `build-package` succeeded | Create tag (reuse if present) → `gh release create` (overwrite assets if release exists) |
 | `sync-gitcode` | `publish-github` succeeded | Push main + tag to GitCode → create/update Release → upload assets |
 
@@ -230,8 +230,9 @@ The token comes only from the repository secret `ATOMGIT_TOKEN` (Settings → Se
 
 `scripts/build-store.ps1` merges `src-tauri/tauri.microsoftstore.conf.json` (`webviewInstallMode: offlineInstaller`) on top of the
 normal config and produces `release\Vaultine-Desktop-<ver>-win-x64-store-setup.exe` for Microsoft Store EXE/MSI submission.
-Code signing uses optional repository secrets `WINDOWS_CERTIFICATE` (Base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`; without
-them the installer is still produced but flagged as unsigned. See [`docs/06-Microsoft Store上架.md`](../06-Microsoft%20Store上架.md)
+Code signing uses optional repository secrets `WINDOWS_CERTIFICATE` (Base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`. Without
+them the release workflow skips building the Store installer entirely and never uploads or publishes an unsigned Store package;
+local unsigned builds remain possible for install/uninstall testing only. See [`docs/06-Microsoft Store上架.md`](../06-Microsoft%20Store上架.md)
 for Partner Center steps, installer parameters and local commands.
 
 ### 8.5 Where to Look on Failure
