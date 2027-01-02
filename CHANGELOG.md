@@ -9,7 +9,9 @@
 
 ## [Unreleased]
 
-（暂无）
+### 变更
+
+- **发布后自动同步官网**：`.github/workflows/release.yml` 新增 `notify-website` 作业，GitHub Release 发布后通过 `repository_dispatch`（事件类型 `vaultine-release`，携带本次 tag）通知 `Vaultine-Website` 仓库的 `Sync Vaultine release` 工作流立即同步下载页并触发 GitHub Pages 重新部署；需要 Vaultine 仓库 Actions secret `WEBSITE_DISPATCH_TOKEN`（对 `Vaultine-Website` 有 `Contents: write` 权限的令牌），未配置时该作业只给出警告、不影响 GitHub Release 与 GitCode 同步。
 
 ## v0.8.0 · 中/英双语界面与国际化文档 · 2027-01-01
 

@@ -177,7 +177,7 @@ Review password health and run the breach check in Security settings; preview an
 
 ## Contributing
 
-Issues and pull requests are welcome. Every push to `dev` runs the full test suite on GitHub Actions ([CI](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml)); once green it auto-merges into `main`, where [Release](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml) packages and publishes to both GitHub and GitCode. Build artifacts are also downloadable from the corresponding workflow run's Artifacts. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development workflow and [`docs/05-开发与构建.md`](docs/05-开发与构建.md) for commands. Security-related changes should update [`docs/04-安全审计.md`](docs/04-安全审计.md) and add tests. When reporting an issue, include the version, Windows version, reproduction steps and relevant logs.
+Issues and pull requests are welcome. Every push to `dev` runs the full test suite on GitHub Actions ([CI](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml)); once green it auto-merges into `main`, where [Release](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml) packages and publishes to both GitHub and GitCode and notifies the [website](https://aze-blackcore.github.io/Vaultine-Website/) to sync and redeploy. Build artifacts are also downloadable from the corresponding workflow run's Artifacts. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development workflow and [`docs/05-开发与构建.md`](docs/05-开发与构建.md) for commands. Security-related changes should update [`docs/04-安全审计.md`](docs/04-安全审计.md) and add tests. When reporting an issue, include the version, Windows version, reproduction steps and relevant logs.
 
 ## License
 

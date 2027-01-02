@@ -283,6 +283,64 @@ jobs:
           # PowerShell 会把逗号分隔的列表拆成多个参数，--json 的值必须整体加引号。
           gh release view $tag --json 'url,tagName,assets' --jq '"\(.tagName) \(.url) assets=\(.assets | length)"'
 
+  notify-website:
+    name: Notify website
+    needs: [publish-github, build-package]
+    # 官网同步是发布后的附加动作：GitHub Release 发布成功后立即通知官网仓库；
+    # 它不影响 GitCode 同步，但失败会显式标红以便发现。
+    if: always() && needs.publish-github.result == 'success'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch Vaultine-Website release sync
+        shell: pwsh
+        env:
+          WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+          RELEASE_TAG: ${{ needs.build-package.outputs.tag }}
+          WEBSITE_REPO: AZE-BlackCore/Vaultine-Website
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:WEBSITE_DISPATCH_TOKEN)) {
+            $msg = @(
+              '### 官网同步已跳过：缺少 `WEBSITE_DISPATCH_TOKEN`',
+              '',
+              'GitHub Release 已发布，但未通知官网仓库 `Vaultine-Website` 立即同步。',
+              '请在 Vaultine 仓库 Settings → Secrets and variables → Actions 添加 `WEBSITE_DISPATCH_TOKEN`，',
+              '或手动触发官网仓库的 `Sync Vaultine release` 工作流。'
+            ) -join "`n"
+            Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value $msg -Encoding utf8
+            Write-Host '::warning title=Missing secret::WEBSITE_DISPATCH_TOKEN is not configured; website sync skipped'
+            exit 0
+          }
+          $uri = "https://api.github.com/repos/$($env:WEBSITE_REPO)/dispatches"
+          $headers = @{
+            Authorization = "Bearer $($env:WEBSITE_DISPATCH_TOKEN)"
+            Accept = 'application/vnd.github+json'
+            'X-GitHub-Api-Version' = '2022-11-28'
+            'User-Agent' = 'AZE-BlackCore'
+          }
+          $body = @{
+            event_type = 'vaultine-release'
+            client_payload = @{ tag = $env:RELEASE_TAG }
+          } | ConvertTo-Json -Depth 5 -Compress
+          $ok = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            try {
+              $resp = Invoke-WebRequest -Method Post -Uri $uri -Headers $headers -ContentType 'application/json' -Body $body -SkipHttpErrorCheck -TimeoutSec 30
+              Write-Host "POST $uri -> HTTP $($resp.StatusCode) (attempt $attempt, tag $($env:RELEASE_TAG))"
+              if ($resp.StatusCode -eq 204) { $ok = $true; break }
+              if ($resp.Content) { Write-Host $resp.Content }
+            } catch {
+              Write-Host "POST $uri failed on attempt ${attempt}: $($_.Exception.Message)"
+            }
+            Start-Sleep -Seconds (3 * $attempt)
+          }
+          if (-not $ok) {
+            Write-Host '::error title=Website dispatch failed::Failed to notify Vaultine-Website to sync release'
+            exit 1
+          }
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "已通知官网仓库同步 $($env:RELEASE_TAG)。" -Encoding utf8
+
   sync-gitcode:
     name: Sync release to GitCode
     needs: [publish-github, build-package]
