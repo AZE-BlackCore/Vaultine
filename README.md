@@ -185,7 +185,7 @@ Get-FileHash .\Vaultine-Desktop-0.8.0-win-x64-setup.exe -Algorithm SHA256   # �
 
 ## 参与贡献
 
-欢迎提交 Issue 和 Pull Request。`dev` 上的每次提交都会在 GitHub Actions 上跑全量测试（[CI](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml)），通过后自动合并进 `main`，由 [Release](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml) 打包并发布到 GitHub 与 GitCode 两个平台；构建产物也可在对应 workflow run 的 Artifacts 中下载。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
+欢迎提交 Issue 和 Pull Request。`dev` 上的每次提交都会在 GitHub Actions 上跑全量测试（[CI](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml)），通过后自动合并进 `main`，由 [Release](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml) 打包并发布到 GitHub 与 GitCode 两个平台，同时自动通知[官网](https://aze-blackcore.github.io/Vaultine-Website/)同步新版本并上线；构建产物也可在对应 workflow run 的 Artifacts 中下载。开发环境与构建命令见 [`docs/05-开发与构建.md`](docs/05-开发与构建.md)；安全相关改动请同步更新 [`docs/04-安全审计.md`](docs/04-安全审计.md) 并补充测试。反馈问题时请附版本号、Windows 版本、复现步骤与相关日志。
 
 ## 许可证
 

@@ -46,7 +46,7 @@ Pass `-SkipAudit` to skip `cargo audit` when you are offline. A green preflight 
 
 - Pushing to `dev` triggers [CI](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml), which runs the full test suite on Windows.
 - When CI succeeds, [Release](https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml) merges `dev` into `main`, builds the NSIS installer, portable build and extension packages, and publishes a GitHub Release.
-- After the GitHub release succeeds, the same assets are synced to the GitCode release mirror. Build artifacts can also be downloaded from the workflow run's Artifacts.
+- After the GitHub release succeeds, the same assets are synced to the GitCode release mirror, and the Release workflow dispatches a `vaultine-release` event to the [Vaultine-Website](https://github.com/AZE-BlackCore/Vaultine-Website) repository so the download page is updated and redeployed automatically. Build artifacts can also be downloaded from the workflow run's Artifacts.
 
 ## Reporting Bugs and Requesting Features
 
