@@ -4,7 +4,7 @@
   <h1>Vaultine</h1>
   <p><strong>密码只存在你机器上的一个加密文件里——不注册账号、不上传云端。</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.0-2563eb?style=flat-square" alt="Version 0.8.0" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.1-2563eb?style=flat-square" alt="Version 0.8.1" /></a>
     <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI (dev)" /></a>
     <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
     <img src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" alt="License: MIT" />
@@ -13,7 +13,7 @@
     <img src="https://img.shields.io/badge/Rust-1-000000?style=flat-square" alt="Rust" />
   </p>
   <p>
-    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.0">下载 0.8.0</a> ·
+    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.1">下载 0.8.1</a> ·
     <a href="https://gitcode.com/AZE-BlackCore/Vaultine">GitCode 仓库</a> ·
     <a href="https://github.com/AZE-BlackCore/Vaultine">GitHub 仓库</a> ·
     <a href="CHANGELOG.md">更新日志</a> ·
@@ -52,11 +52,11 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 - **Git 仓库同步（GitCode / GitHub）**：把加密的 `.vault` 作为一个文件提交到 HTTPS Git 仓库（GitCode 或 GitHub 私有仓库），提交历史即版本历史，可在界面里查看并恢复任意一版；手动同步时还会在仓库根目录自动维护脱敏后的 `README.md` 与 `CHANGELOG.md`（更新记录）；只用手动同步，只上传密文。
 - **Windows Hello 快速解锁**：主密码辅助登录方式（不能用于创建保险库）。
 - **主题**：深色 / 护眼一键切换，偏好保存在本机。
-- **界面语言**：桌面端与浏览器插件均支持简体中文 / English；桌面端在「设置 → 关于」切换并记住选择（未设置时跟随系统语言），插件跟随浏览器界面语言；扩展的名称与描述通过 `_locales` 同步本地化。
+- **界面语言**：桌面端与浏览器插件均支持简体中文 / English；桌面端在「设置 → 界面与语言」切换并记住选择（未设置时跟随系统语言），插件跟随浏览器界面语言；扩展的名称与描述通过 `_locales` 同步本地化。
 
 ## 界面预览
 
-> 以下截图摄于 0.5.0：0.5.1 在顶栏新增主题切换按钮、侧栏新增「关于」入口；0.6.0 在「同步」页新增「Git 仓库」页签（0.8.0 起支持 GitCode / GitHub 两种仓库）。整体布局未变；0.8.0 在「设置 → 关于」新增界面语言切换，并补齐英文界面与英文文档。同步页与设置页以程序内实际界面为准。
+> 以下截图摄于 0.5.0：0.5.1 在顶栏新增主题切换按钮、侧栏新增「关于」入口；0.6.0 在「同步」页新增「Git 仓库」页签（0.8.0 起支持 GitCode / GitHub 两种仓库）。整体布局未变；0.8.0 新增界面语言切换并补齐英文界面与英文文档；0.8.1 设置页改为左侧分组导航、密码健康页改为三栏布局。同步页、设置页与密码健康页以程序内实际界面为准。
 
 | 桌面端主界面 | 窄屏布局 |
 |---|---|
@@ -75,19 +75,19 @@ Vaultine 是一款本地优先的密码管理器：保险库保存在本机**一
 
 ### 安装
 
-从 [GitCode Release v0.8.0](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.0) 下载当前版本 0.8.0 对应资产：
+从 [GitCode Release v0.8.1](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.1) 下载当前版本 0.8.1 对应资产：
 
 | 文件 | 用途 |
 |---|---|
-| `Vaultine-Desktop-0.8.0-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
-| `Vaultine-Desktop-0.8.0-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
-| `Vaultine-Extension-0.8.0.zip` | 浏览器插件（Chrome / Edge / Chromium）· **扩展商店提交包**：仅含运行所需文件，用于上传 Edge Add-ons / Chrome Web Store |
-| `Vaultine-Extension-0.8.0-unpacked.zip` | 同一插件的解压加载版：附 native host 注册脚本与安装说明，本地加载或未上架商店时使用 |
-| `Vaultine-Extension-Firefox-0.8.0.zip` | 同一插件的 Firefox 版（Manifest V2，解压 / 临时载入） |
+| `Vaultine-Desktop-0.8.1-win-x64-setup.exe` | 安装版，装到 `%LOCALAPPDATA%\Vaultine`，不需要管理员权限 |
+| `Vaultine-Desktop-0.8.1-win-x64-portable.zip` | 绿色版，解压即用，两个 exe 必须放在同一目录 |
+| `Vaultine-Extension-0.8.1.zip` | 浏览器插件（Chrome / Edge / Chromium）· **扩展商店提交包**：仅含运行所需文件，用于上传 Edge Add-ons / Chrome Web Store |
+| `Vaultine-Extension-0.8.1-unpacked.zip` | 同一插件的解压加载版：附 native host 注册脚本与安装说明，本地加载或未上架商店时使用 |
+| `Vaultine-Extension-Firefox-0.8.1.zip` | 同一插件的 Firefox 版（Manifest V2，解压 / 临时载入） |
 | `SHA256SUMS.txt` | 本次发行全部资产的 SHA-256 清单 |
 
 ```powershell
-Get-FileHash .\Vaultine-Desktop-0.8.0-win-x64-setup.exe -Algorithm SHA256   # 核对哈希
+Get-FileHash .\Vaultine-Desktop-0.8.1-win-x64-setup.exe -Algorithm SHA256   # 核对哈希
 ```
 
 > 安装包与 exe 未做数字签名，SmartScreen 可能提示「未知发布者」，请核对哈希后再放行。
@@ -107,7 +107,7 @@ Get-FileHash .\Vaultine-Desktop-0.8.0-win-x64-setup.exe -Algorithm SHA256   # �
 ### 2. 安装浏览器插件
 
 1. 从扩展商店（Edge Add-ons / Chrome Web Store）安装时：安装后打开 `edge://extensions`（Chrome 为 `chrome://extensions`）查看扩展卡片上分配的扩展 ID。当前尚未上架，请使用下面的解压加载方式。
-2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.8.0-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.8.0.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store：不含 native host 注册脚本，并在打包时剥离了 manifest 的 `key` 字段（Edge Add-ons 校验不允许 manifest 含 `key`）；本地解压加载请用 `Vaultine-Extension-0.8.0-unpacked.zip`（保留 `key`，本地扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`）。
+2. 解压加载（本地 / 未上架）：将 `Vaultine-Extension-0.8.1-unpacked.zip` 解压到固定目录，在 `edge://extensions`（Chrome 为 `chrome://extensions`）打开开发者模式并「加载已解压的扩展程序」；本地加载的扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`。`Vaultine-Extension-0.8.1.zip` 是只含运行所需文件的商店提交包，用于上传 Edge Add-ons / Chrome Web Store：不含 native host 注册脚本，并在打包时剥离了 manifest 的 `key` 字段（Edge Add-ons 校验不允许 manifest 含 `key`）；本地解压加载请用 `Vaultine-Extension-0.8.1-unpacked.zip`（保留 `key`，本地扩展 ID 固定为 `idpikjolgodadenagichknphpbffkkhp`）。
 3. 打开桌面端 **安全设置 → 浏览器插件**，填入扩展 ID 并点「注册到浏览器」，重启浏览器生效。每个浏览器 profile 各登记一次；桌面端最多同时放行 3 个 ID（Chrome、Edge 与商店版并用时按各自卡片上的 ID 填写）。
 4. Firefox 版解压后在 `about:debugging#/runtime/this-firefox` 临时载入，并按插件包内 `native-host\install-native-host.ps1` 注册。
 
@@ -152,7 +152,7 @@ Get-FileHash .\Vaultine-Desktop-0.8.0-win-x64-setup.exe -Algorithm SHA256   # �
 - Windows Hello 默认关闭且只能辅助登录，改主密码后需重新开启。
 - 导入支持 Bitwarden（未加密 JSON / CSV）、本程序 JSON 与通用 CSV；KeePass `.kdbx` 与 1Password 1PIF 未实现。
 - 历史版本只保留最近 5 份；条目改密历史只保留 5 条。
-- 浏览器插件包已按 Edge 扩展商店规范整理（`Vaultine-Extension-0.8.0.zip` 为仅含运行所需文件的商店提交包），但尚未上架商店，当前通过 `Vaultine-Extension-0.8.0-unpacked.zip` 解压加载使用；从商店安装后的扩展 ID 以 `edge://extensions` 显示为准，需要在桌面端重新登记，每个浏览器需各自注册一次，换 Windows 账户、profile 或机器也要重新注册。
+- 浏览器插件包已按 Edge 扩展商店规范整理（`Vaultine-Extension-0.8.1.zip` 为仅含运行所需文件的商店提交包），但尚未上架商店，当前通过 `Vaultine-Extension-0.8.1-unpacked.zip` 解压加载使用；从商店安装后的扩展 ID 以 `edge://extensions` 显示为准，需要在桌面端重新登记，每个浏览器需各自注册一次，换 Windows 账户、profile 或机器也要重新注册。
 - 按站点开启自动填充后，该站点被 XSS 污染时密码进入页面即可能被读取（自动填充本身的代价，默认关闭）。
 - 安装包与 exe 未做数字签名；`Program Files` 的 perMachine 安装模式未打包验证。
 - 定时同步在程序完全退出期间不运行；墓碑保留 1 年、最多 500 条。
