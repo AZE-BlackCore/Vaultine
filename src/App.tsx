@@ -727,7 +727,6 @@ export default function App() {
             <SettingsView
               desktop={isDesktop}
               revision={meta?.revision ?? null}
-              vaultPath={meta?.path ?? status?.path ?? ''}
               onSubmit={changePassword}
               listBackups={listBackups}
               onRestore={restoreBackup}
@@ -736,6 +735,7 @@ export default function App() {
               onHelloDisable={helloDisable}
               hotkey={readHotkey()}
               onApplyHotkey={applyHotkey}
+              onOpenAbout={() => onNav('about')}
             />
           )}
         </main>

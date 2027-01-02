@@ -11,6 +11,7 @@
 
 ### 变更
 
+- **界面布局优化**：设置页移除与「关于」页重复的版本、运行形态、保险库路径与定位文案，改为左侧分组导航 + 右侧卡片布局，并在「界面与语言」卡片中提供「打开关于」入口；密码健康页改为三栏布局——左栏为健康评分与风险概览，中栏为逐条检测列表，右栏为「泄露比对」与「检测口径」侧栏，窄屏自动折叠为单栏 / 双栏。
 - **发布后自动同步官网**：`.github/workflows/release.yml` 新增 `notify-website` 作业，GitHub Release 发布后通过 `repository_dispatch`（事件类型 `vaultine-release`，携带本次 tag）通知 `Vaultine-Website` 仓库的 `Sync Vaultine release` 工作流立即同步下载页并触发 GitHub Pages 重新部署；需要 Vaultine 仓库 Actions secret `WEBSITE_DISPATCH_TOKEN`（对 `Vaultine-Website` 有 `Contents: write` 权限的令牌），未配置时该作业只给出警告、不影响 GitHub Release 与 GitCode 同步。
 
 ## v0.8.0 · 中/英双语界面与国际化文档 · 2027-01-01
