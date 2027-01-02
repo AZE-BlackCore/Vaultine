@@ -1,6 +1,6 @@
 # Microsoft Store 上架（EXE / MSI 应用）
 
-> 适用版本：v0.8.0+ · 相关配置：`src-tauri/tauri.microsoftstore.conf.json`、`scripts/build-store.ps1`、`scripts/sign-windows.ps1`、`.github/workflows/release.yml`
+> 适用版本：v0.8.1+ · 相关配置：`src-tauri/tauri.microsoftstore.conf.json`、`scripts/build-store.ps1`、`scripts/sign-windows.ps1`、`.github/workflows/release.yml`
 >
 > 说明：Tauri 2 不原生输出 MSIX；本项目的桌面端通过 Microsoft Store 支持的 **EXE/MSI 应用** 类型提交，直接使用现有 NSIS 安装器，不改变安装形态，浏览器插件的 Native Messaging / HKCU 注册表逻辑保持可用。
 
@@ -73,10 +73,10 @@ pwsh -NoProfile -File scripts\build-store.ps1
 ## 四、Partner Center 提交步骤
 
 1. 登录 [Microsoft Partner Center](https://partner.microsoft.com/dashboard) → Apps and Games → **New product** → 选择 **EXE or MSI app** → 保留产品名 `Vaultine`（名称需与安装器 `productName` / 应用显示名一致）。
-2. 填写产品信息（定价与可用性、属性、年龄分级；这些与扩展商店可复用现有文案与 `docs/edge-store/` 的图标/截图，桌面端截图建议用 0.8.0 实际界面另截）。
+2. 填写产品信息（定价与可用性、属性、年龄分级；这些与扩展商店可复用现有文案与 `docs/edge-store/` 的图标/截图，桌面端截图建议用 0.8.1 实际界面另截）。
 3. 进入 **Packages**：
    - 安装包地址填 GitHub Release 的版本化 HTTPS 直链，例如：
-     `https://github.com/AZE-BlackCore/Vaultine/releases/download/v0.8.0/Vaultine-Desktop-0.8.0-win-x64-store-setup.exe`
+     `https://github.com/AZE-BlackCore/Vaultine/releases/download/v0.8.1/Vaultine-Desktop-0.8.1-win-x64-store-setup.exe`
    - 架构：`x64`
    - 静默安装参数：`/S`（如页面要求卸载参数，也填 `/S`）
    - **该 URL 必须指向提交后不再变化的二进制**：每次发新版都要用新版本号的新 URL，不能覆盖同名 Release 资产。
@@ -90,7 +90,7 @@ pwsh -NoProfile -File scripts\build-store.ps1
 - [ ] 在干净 Windows 沙箱/虚拟机实测静默安装：
 
   ```powershell
-  .\Vaultine-Desktop-0.8.0-win-x64-store-setup.exe /S
+  .\Vaultine-Desktop-0.8.1-win-x64-store-setup.exe /S
   # 安装完成后启动桌面端、解锁、验证浏览器插件可连接
   # 卸载测试（设置 → 应用 → Vaultine → 卸载，或控制面板卸载）
   ```

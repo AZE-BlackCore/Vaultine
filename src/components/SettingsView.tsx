@@ -1,9 +1,8 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { api, strengthOf } from '../api'
 import { relTime } from '../format'
 import { readCloseToTray, readHostIds, writeCloseToTray, writeHostIds } from '../prefs'
 import type { HostIds } from '../prefs'
-import { APP_BUILD, APP_NAME, APP_VERSION, appBlurb, appTagline } from '../version'
 import type { BackupInfo, EntryPreview, HelloStatus, HotkeyStatus, NativeHostStatus } from '../types'
 import { setLang, t, useLang } from '../i18n'
 
@@ -11,8 +10,6 @@ interface Props {
   desktop: boolean
   revision: number | null
   hello: HelloStatus | null
-  /** 关于区块里要显示库文件位置，空串表示还没拿到 */
-  vaultPath: string
   /** 当前生效的唤出热键（字符串，如 Ctrl+Shift+Space） */
   hotkey: string
   onSubmit: (oldPassword: string, newPassword: string) => Promise<void>
@@ -21,6 +18,7 @@ interface Props {
   onHelloEnable: (password: string) => Promise<void>
   onHelloDisable: () => Promise<void>
   onApplyHotkey: (spec: string) => Promise<HotkeyStatus>
+  onOpenAbout: () => void
 }
 
 const strengthText = (): string[] => ['', t('偏弱'), t('一般'), t('较强'), t('很强')]
@@ -29,7 +27,6 @@ export default function SettingsView({
   desktop,
   revision,
   hello,
-  vaultPath,
   hotkey,
   onSubmit,
   listBackups,
@@ -37,6 +34,7 @@ export default function SettingsView({
   onHelloEnable,
   onHelloDisable,
   onApplyHotkey,
+  onOpenAbout,
 }: Props) {
   const [oldPwd, setOldPwd] = useState('')
   const [newPwd, setNewPwd] = useState('')
@@ -228,6 +226,30 @@ export default function SettingsView({
   }, [listBackups])
 
   const lang = useLang()
+  const pageRef = useRef<HTMLDivElement>(null)
+  const [activeSection, setActiveSection] = useState('sec-security')
+  const sections = [
+    { id: 'sec-security', label: t("安全与解锁") },
+    { id: 'sec-history', label: t("历史版本") },
+    { id: 'sec-extension', label: t("浏览器插件") },
+    { id: 'sec-behavior', label: t("热键与窗口") },
+    { id: 'sec-appearance', label: t("界面与语言") },
+  ]
+  const jumpToSection = (id: string) => {
+    setActiveSection(id)
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const trackSection = () => {
+    const root = pageRef.current
+    if (!root) return
+    const rootTop = root.getBoundingClientRect().top
+    let current = sections[0].id
+    for (const s of sections) {
+      const el = document.getElementById(s.id)
+      if (el && el.getBoundingClientRect().top - rootTop <= 120) current = s.id
+    }
+    if (current !== activeSection) setActiveSection(current)
+  }
 
   const strength = strengthOf(newPwd)
   const tooShort = newPwd.length > 0 && newPwd.length < 8
@@ -275,12 +297,26 @@ export default function SettingsView({
   }
 
   return (
-    <div className="view show settings-page">
-      <div className="settings-inner">
-        <div className="page-title">{t("设置")}</div>
-        <div className="page-sub">{t("安全、历史版本、浏览器插件、热键与界面偏好")}</div>
+    <div className="view show settings-page" ref={pageRef} onScroll={trackSection}>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label={t("设置分类")}>
+          {sections.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={activeSection === s.id ? 'active' : ''}
+              onClick={() => jumpToSection(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </nav>
 
-        <div className="set-block">
+        <div className="settings-inner">
+          <div className="page-title">{t("设置")}</div>
+          <div className="page-sub">{t("安全、历史版本、浏览器插件、热键与界面偏好")}</div>
+
+          <div className="set-block" id="sec-security">
           <div className="set-label">
             <span>{t("更换主密码")}</span>
             <span className="set-rev">{revision != null ? t("当前第 {0} 版", [revision]) : '—'}</span>
@@ -363,7 +399,7 @@ export default function SettingsView({
           </p>
         </div>
 
-        <div className="set-block set-block-sep">
+        <div className="set-block" id="sec-history">
           <div className="set-label">
             <span>{t("历史版本")}</span>
             <span className="set-rev">{loadingBackups ? t("读取中…") : t("{0} 份", [backups.length])}</span>
@@ -435,7 +471,7 @@ export default function SettingsView({
           </div>
         </div>
 
-        <div className="set-block set-block-sep">
+        <div className="set-block" id="sec-hello">
           <div className="set-label">
             <span>{t("Windows Hello 快速解锁")}</span>
             <span className="set-rev">
@@ -504,7 +540,7 @@ export default function SettingsView({
           )}
         </div>
 
-        <div className="set-block set-block-sep">
+        <div className="set-block" id="sec-extension">
           <div className="set-label">
             <span>{t("浏览器插件")}</span>
             <span className="set-rev">
@@ -617,7 +653,7 @@ export default function SettingsView({
           </>
         </div>
 
-        <div className="set-block set-block-sep">
+        <div className="set-block" id="sec-behavior">
           <div className="set-label">
             <span>{t("唤出与离开")}</span>
             <span className="set-rev">{desktop ? t("全局热键") : t("仅桌面端")}</span>
@@ -673,7 +709,7 @@ export default function SettingsView({
             {t("按 Win+L、切换用户、合盖休眠时，Rust 侧立刻擦掉内存里的密钥，回来要用主密码重新解锁。 这条不提供开关：安全边界不该由「有没有打开某个选项」决定。")}</p>
         </div>
 
-        <div className="set-block set-block-sep">
+        <div className="set-block" id="sec-window">
           <div className="set-label">
             <span>{t("窗口行为")}</span>
             <span className="set-rev">{t("托盘")}</span>
@@ -693,7 +729,7 @@ export default function SettingsView({
             {t("收进托盘")}<b>{t("不会")}</b>{t("立刻锁定，但按 Win+L 锁屏、切换用户、合盖休眠都会自动锁（见上一块）。 只是离开座位、电脑还亮着时，按顶栏的锁形按钮或托盘菜单里的「锁定保险库」。")}</p>
         </div>
 
-        <div className="set-block set-block-sep">
+        <div className="set-block" id="sec-appearance">
           <div className="set-label">
             <span>{t("界面语言")}</span>
             <span className="set-rev">{lang === 'zh' ? '简体中文' : 'English'}</span>
@@ -716,52 +752,17 @@ export default function SettingsView({
               English
             </button>
           </div>
-        </div>
 
-        <div className="set-block set-block-sep">
-          <div className="set-label">
-            <span>{t("关于")}</span>
-            <span className="set-rev">v{APP_VERSION}</span>
-          </div>
-
-          <div className="about-head">
-            <div className="about-logo">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2 4 6v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10V6l-8-4z" />
-                <circle cx="12" cy="11" r="2.2" />
-                <path d="M12 13.2V16" />
-              </svg>
+          <div className="settings-about-link">
+            <div>
+              <b>{t("版本与运行信息")}</b>
+              <span>{t("已统一收在侧栏「关于」页，设置页不再重复展示")}</span>
             </div>
-            <div className="about-title">
-              <b>{APP_NAME}</b>
-              <span>{appTagline()}</span>
-            </div>
+            <button className="set-cancel" type="button" onClick={onOpenAbout}>{t("打开关于")}</button>
           </div>
-
-          <p className="set-hint" style={{ marginTop: 10 }}>{appBlurb()}</p>
-
-          <div className="set-row" style={{ marginTop: 12 }}>
-            <span className="k">{t("版本")}</span>
-            <span className="about-val">
-              v{APP_VERSION}
-              <span className="about-dim"> {t("· 构建于")}{APP_BUILD}</span>
-            </span>
-          </div>
-          <div className="set-row">
-            <span className="k">{t("保险库")}</span>
-            <span className="about-val mono">{vaultPath || '—'}</span>
-          </div>
-          <div className="set-row">
-            <span className="k">{t("运行形态")}</span>
-            <span className="about-val">
-              {desktop ? t("桌面端（Tauri 2 · Rust · React 18）") : t("浏览器演示模式（内存 mock，不读写文件）")}
-            </span>
-          </div>
-
-          <p className="set-hint" style={{ marginTop: 10 }}>
-            {t("主密码、文件密钥、Hello 材料都不出本机；出问题的只有两件事——忘了主密码，或者丢了整个文件。 前者没有后门，后者靠历史版本与同步兜底。")}</p>
         </div>
       </div>
+    </div>
     </div>
   )
 }

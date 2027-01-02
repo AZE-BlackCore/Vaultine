@@ -4,7 +4,7 @@ English | [简体中文](README.md)
   <h1>Vaultine</h1>
   <p><strong>Your passwords live in one encrypted file on your own machine — no account, no cloud.</strong></p>
   <p>
-    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.0-2563eb?style=flat-square" alt="Version 0.8.0" /></a>
+    <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.8.1-2563eb?style=flat-square" alt="Version 0.8.1" /></a>
     <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/ci.yml/badge.svg?branch=dev" alt="CI (dev)" /></a>
     <a href="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml"><img src="https://github.com/AZE-BlackCore/Vaultine/actions/workflows/release.yml/badge.svg" alt="Release" /></a>
     <img src="https://img.shields.io/badge/license-MIT-2563eb?style=flat-square" alt="License: MIT" />
@@ -13,7 +13,7 @@ English | [简体中文](README.md)
     <img src="https://img.shields.io/badge/Rust-1-000000?style=flat-square" alt="Rust" />
   </p>
   <p>
-    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.0">Download 0.8.0</a> ·
+    <a href="https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.1">Download 0.8.1</a> ·
     <a href="https://gitcode.com/AZE-BlackCore/Vaultine">GitCode</a> ·
     <a href="https://github.com/AZE-BlackCore/Vaultine">GitHub</a> ·
     <a href="CHANGELOG.md">Changelog</a> ·
@@ -52,11 +52,11 @@ Vaultine is a local-first password manager: your vault lives in **one encrypted 
 - **Git repository sync (GitCode / GitHub)**: commits the encrypted `.vault` as a single file to an HTTPS Git repository (private repos on GitCode or GitHub); the commit history is your version history, viewable and restorable from the UI. On manual sync it also maintains a sanitized `README.md` and `CHANGELOG.md` at the repository root; manual sync only, ciphertext only.
 - **Windows Hello quick unlock**: an auxiliary sign-in for the vault (cannot be used to create a vault).
 - **Themes**: one-click switch between dark and eye-care themes, stored locally.
-- **Bilingual interface**: both the desktop app and the browser extension support Simplified Chinese and English. Switch in the desktop app under Settings → About (remembered locally; follows the system language on first use); the extension follows the browser UI language, and its manifest name/description are localized via `_locales`.
+- **Bilingual interface**: both the desktop app and the browser extension support Simplified Chinese and English. Switch in the desktop app under Settings → Interface & language (remembered locally; follows the system language on first use); the extension follows the browser UI language, and its manifest name/description are localized via `_locales`.
 
 ## Screenshots
 
-> Screenshots below were taken on 0.5.0. 0.5.1 added the theme toggle to the top bar and "About" to the sidebar; 0.6.0 added the "Git repository" tab under Sync (0.8.0 supports both GitCode and GitHub). The overall layout is unchanged; refer to the app for the current Sync page.
+> Screenshots below were taken on 0.5.0. 0.5.1 added the theme toggle to the top bar and "About" to the sidebar; 0.6.0 added the "Git repository" tab under Sync (0.8.0 supports both GitCode and GitHub); 0.8.0 added the language switch and English docs, and 0.8.1 turned Settings into a grouped sidebar page and made Password Health a three-column layout. Refer to the app for the current UI.
 
 | Desktop main window | Narrow layout |
 |---|---|
@@ -75,19 +75,19 @@ Vaultine is a local-first password manager: your vault lives in **one encrypted 
 
 ### Installation
 
-Download the 0.8.0 assets from [GitCode Release v0.8.0](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.0) (also published on [GitHub Releases](https://github.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.0)):
+Download the 0.8.1 assets from [GitCode Release v0.8.1](https://gitcode.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.1) (also published on [GitHub Releases](https://github.com/AZE-BlackCore/Vaultine/releases/tag/v0.8.1)):
 
 | File | Purpose |
 |---|---|
-| `Vaultine-Desktop-0.8.0-win-x64-setup.exe` | Installer, installs to `%LOCALAPPDATA%\Vaultine`, no admin rights required |
-| `Vaultine-Desktop-0.8.0-win-x64-portable.zip` | Portable build, unzip and run; both exes must stay in the same folder |
-| `Vaultine-Extension-0.8.0.zip` | Browser extension (Chrome / Edge / Chromium) · **store submission package**: only runtime files, for Edge Add-ons / Chrome Web Store |
-| `Vaultine-Extension-0.8.0-unpacked.zip` | Unpacked build of the same extension: includes native host registration scripts and install notes, for local loading before store availability |
-| `Vaultine-Extension-Firefox-0.8.0.zip` | Firefox build of the same extension (Manifest V2, load unpacked / temporary) |
+| `Vaultine-Desktop-0.8.1-win-x64-setup.exe` | Installer, installs to `%LOCALAPPDATA%\Vaultine`, no admin rights required |
+| `Vaultine-Desktop-0.8.1-win-x64-portable.zip` | Portable build, unzip and run; both exes must stay in the same folder |
+| `Vaultine-Extension-0.8.1.zip` | Browser extension (Chrome / Edge / Chromium) · **store submission package**: only runtime files, for Edge Add-ons / Chrome Web Store |
+| `Vaultine-Extension-0.8.1-unpacked.zip` | Unpacked build of the same extension: includes native host registration scripts and install notes, for local loading before store availability |
+| `Vaultine-Extension-Firefox-0.8.1.zip` | Firefox build of the same extension (Manifest V2, load unpacked / temporary) |
 | `SHA256SUMS.txt` | SHA-256 manifest for all assets of this release |
 
 ```powershell
-Get-FileHash .\Vaultine-Desktop-0.8.0-win-x64-setup.exe -Algorithm SHA256   # verify the hash
+Get-FileHash .\Vaultine-Desktop-0.8.1-win-x64-setup.exe -Algorithm SHA256   # verify the hash
 ```
 
 > The installer and executables are not code-signed; SmartScreen may warn about an unknown publisher. Verify the hash before allowing it to run.
@@ -107,7 +107,7 @@ Launch Vaultine and set a master password (**never written to disk, never upload
 ### 2. Installing the Browser Extension
 
 1. When installing from a store (Edge Add-ons / Chrome Web Store): open `edge://extensions` (Chrome: `chrome://extensions`) and note the extension ID on the card. The extension is not listed in stores yet; use the unpacked build below.
-2. Unpacked (local / not yet listed): unzip `Vaultine-Extension-0.8.0-unpacked.zip` into a fixed folder, enable Developer mode in `edge://extensions` (Chrome: `chrome://extensions`) and choose "Load unpacked"; the local extension ID is fixed to `idpikjolgodadenagichknphpbffkkhp`. `Vaultine-Extension-0.8.0.zip` is the store submission package containing runtime files only, for uploading to Edge Add-ons / Chrome Web Store: it ships without native host scripts and with the manifest `key` field stripped (Edge Add-ons validation rejects a manifest containing `key`); use `Vaultine-Extension-0.8.0-unpacked.zip` for local loading (keeps `key`, so the local ID is fixed).
+2. Unpacked (local / not yet listed): unzip `Vaultine-Extension-0.8.1-unpacked.zip` into a fixed folder, enable Developer mode in `edge://extensions` (Chrome: `chrome://extensions`) and choose "Load unpacked"; the local extension ID is fixed to `idpikjolgodadenagichknphpbffkkhp`. `Vaultine-Extension-0.8.1.zip` is the store submission package containing runtime files only, for uploading to Edge Add-ons / Chrome Web Store: it ships without native host scripts and with the manifest `key` field stripped (Edge Add-ons validation rejects a manifest containing `key`); use `Vaultine-Extension-0.8.1-unpacked.zip` for local loading (keeps `key`, so the local ID is fixed).
 3. Open the desktop app under **Security settings → Browser extension**, enter the extension ID and click "Register with browsers", then restart the browser. Register once per browser profile; the desktop app allows up to 3 IDs at a time (enter each browser's own ID when Chrome, Edge and a store build are used together).
 4. For Firefox, unzip and load temporarily at `about:debugging#/runtime/this-firefox`, then register with `native-host\install-native-host.ps1` from the extension package.
 
@@ -152,7 +152,7 @@ Review password health and run the breach check in Security settings; preview an
 - Windows Hello is off by default and only assists sign-in; it must be re-enabled after changing the master password.
 - Import supports Bitwarden (unencrypted JSON / CSV), Vaultine JSON and generic CSV; KeePass `.kdbx` and 1Password 1PIF are not implemented.
 - Only the latest 5 snapshots and 5 historical passwords per entry are kept.
-- The browser extension package is prepared for Edge Add-ons validation (`Vaultine-Extension-0.8.0.zip` is the runtime-only store submission package), but the extension is not listed in stores yet; load it unpacked from `Vaultine-Extension-0.8.0-unpacked.zip`. Once installed from a store, the extension ID shown at `edge://extensions` must be registered again in the desktop app — each browser profile registers separately, and switching Windows account, profile or machine requires re-registering.
+- The browser extension package is prepared for Edge Add-ons validation (`Vaultine-Extension-0.8.1.zip` is the runtime-only store submission package), but the extension is not listed in stores yet; load it unpacked from `Vaultine-Extension-0.8.1-unpacked.zip`. Once installed from a store, the extension ID shown at `edge://extensions` must be registered again in the desktop app — each browser profile registers separately, and switching Windows account, profile or machine requires re-registering.
 - With per-site autofill enabled, an XSS-compromised site can read the password as soon as it is filled (an inherent trade-off of autofill; off by default).
 - The installer and executables are not code-signed; the perMachine installation mode under `Program Files` is not packaged or verified.
 - Scheduled sync does not run while the app is fully exited; tombstones are kept for 1 year, up to 500 entries.

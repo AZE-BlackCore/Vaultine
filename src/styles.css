@@ -402,6 +402,52 @@ body{
 .breach-warn{margin:10px 0 8px;font-size:11.5px;color:#f08a8a;background:rgba(224,90,90,.08);
   border:1px solid rgba(224,90,90,.25);border-radius:8px;padding:8px 10px}
 
+/* ---------- 密码健康：左概览 / 中逐条检测 / 右泄露比对与检测口径 ---------- */
+.health-layout{display:grid;grid-template-columns:240px minmax(0,1fr) 292px;gap:14px;align-items:start}
+.health-left,.health-right{display:flex;flex-direction:column;gap:14px;min-width:0}
+.health-summary{padding:16px}
+.health-score-row{display:flex;flex-direction:column;align-items:center;gap:12px}
+.health-summary .score-ring{width:118px;height:118px;flex-basis:118px}
+.health-summary .score-ring::after{background:var(--panel)}
+.health-score-copy{text-align:center}
+.health-score-copy h3{font-size:13.5px;line-height:1.5;margin-bottom:6px}
+.health-score-copy p{max-width:none;font-size:11.5px;line-height:1.7;text-align:left}
+.health-risks{margin-top:6px;color:var(--text-3)}
+.health-metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.health-metric{min-width:0;background:var(--bg-2);border:1px solid var(--line-soft);border-radius:9px;padding:9px 10px}
+.health-metric span{display:block;font-size:10px;line-height:1.4;color:var(--text-3);margin-bottom:4px}
+.health-metric b{font-size:16px;font-weight:650;line-height:1.2;white-space:nowrap}
+.health-metric b small{font-size:9.5px;font-weight:400;color:var(--text-3);margin-left:2px}
+.health-main{padding:16px 14px 14px;min-width:0}
+.health-main-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+.health-main-head span{color:var(--text-3);font-weight:400}
+.health-main .hrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:10px}
+.health-main .hrow .hname{grid-column:1;grid-row:1}
+.health-main .hrow .issue-btn{grid-column:2;grid-row:1}
+.health-main .hrow .hbar{grid-column:1;grid-row:2}
+.health-main .hrow .htags{grid-column:1 / -1;grid-row:3;max-width:none}
+.health-right .card{padding:15px}
+.health-side-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+.health-side-title span{font-size:10px;color:var(--text-3);font-weight:400}
+.health-breach-btn{width:100%;height:auto;min-height:36px;padding:8px 10px;line-height:1.4;white-space:normal}
+.health-breach .row-line b{font-size:11.5px}
+.health-rules .row-line{flex-direction:column;align-items:flex-start;gap:2px;padding:9px 0}
+.health-rules .row-line span{font-size:10.5px;color:var(--text-3)}
+.health-rules .row-line b{font-size:11.5px;font-weight:500;line-height:1.55;color:var(--text-2)}
+@media (max-width:1180px){
+  .health-layout{grid-template-columns:minmax(0,1fr) 292px}
+  .health-left{grid-column:1 / -1}
+  .health-summary{display:flex;flex-direction:column;gap:14px}
+  .health-score-row{flex-direction:row;align-items:center;text-align:left;gap:20px}
+  .health-score-copy{text-align:left}
+  .health-metric-grid{grid-template-columns:repeat(4,1fr);margin-top:0}
+}
+@media (max-width: 860px){
+  .health-layout{grid-template-columns:1fr;gap:12px}
+  .health-left,.health-right{grid-column:auto}
+  .health-metric-grid{grid-template-columns:repeat(2,1fr)}
+}
+
 @media (max-width: 860px){
   .grid-3.four{grid-template-columns:repeat(2,1fr)}
   .hrow{flex-wrap:wrap}
@@ -1161,9 +1207,26 @@ html[data-theme="eye"] .hist-prev-row{border-top-color:rgba(51,64,56,.08)}
 
 /* ---------- 设置页（侧栏菜单的一页，不再用弹窗） ---------- */
 .settings-page{overflow-y:auto}
-.settings-inner{max-width:760px;padding-bottom:16px}
+.settings-layout{display:grid;grid-template-columns:172px minmax(0,1fr);gap:16px;align-items:start;max-width:980px}
+.settings-nav{position:sticky;top:0;z-index:1;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.settings-nav button{text-align:left;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--text-3);font-size:12px;font-family:inherit;cursor:pointer;transition:.15s}
+.settings-nav button:hover{color:var(--text-2);background:var(--bg-2)}
+.settings-nav button.active{color:var(--text);background:rgba(var(--accent-rgb),.13);box-shadow:inset 2px 0 0 var(--accent)}
+.settings-inner{max-width:none;min-width:0;padding-bottom:16px;display:flex;flex-direction:column;gap:14px}
 .settings-page .set-block{
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;scroll-margin-top:12px;
 }
-.settings-page .set-block-sep{margin-top:14px;padding-top:16px;border-top:1px solid var(--line)}
-.settings-page .page-sub{margin-bottom:18px}
+.settings-page .page-sub{margin-bottom:2px}
+.settings-about-link{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line-soft)}
+.settings-about-link > div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.settings-about-link b{font-size:12px;font-weight:550}
+.settings-about-link span{font-size:11px;color:var(--text-3);line-height:1.6}
+.settings-about-link .set-cancel{flex:0 0 auto}
+@media (max-width:860px){
+  .settings-layout{grid-template-columns:1fr;gap:12px}
+  .settings-nav{position:static;flex-direction:row;overflow-x:auto;white-space:nowrap;padding:5px}
+  .settings-nav button{flex:0 0 auto;padding:6px 10px}
+  .settings-nav button.active{box-shadow:inset 0 -2px 0 var(--accent)}
+  .settings-inner{gap:12px}
+  .settings-about-link{flex-direction:column;align-items:flex-start}
+}

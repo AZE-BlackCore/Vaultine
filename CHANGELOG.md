@@ -9,9 +9,23 @@
 
 ## [Unreleased]
 
+## v0.8.1 · 布局优化与 Microsoft Store 出包 · 2027-01-02
+
+`PATCH`：界面布局优化（设置页与「关于」去重、密码健康三栏布局）、Microsoft Store EXE/MSI 出包配置与发布流水线修复；不改变保险库格式、加密参数、同步语义与本地 API。
+
+### 新增
+
+- **Microsoft Store 出包**：新增 `src-tauri/tauri.microsoftstore.conf.json`（离线 WebView2 + 静默安装）、`scripts/build-store.ps1` 与 `scripts/sign-windows.ps1`；发布流水线在配置了 `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` 秘密时构建并签名 `Vaultine-Desktop-<ver>-win-x64-store-setup.exe`，随 Release 资产发布，供 Microsoft Store EXE/MSI 提交；未配置证书时跳过构建并清除未签名商店包，不随 Release 发布。
+
 ### 变更
 
+- **界面布局优化**：设置页移除与「关于」页重复的版本、运行形态、保险库路径与定位文案，改为左侧分组导航 + 右侧卡片布局，并在「界面与语言」卡片中提供「打开关于」入口；密码健康页改为三栏布局——左栏为健康评分与风险概览，中栏为逐条检测列表，右栏为「泄露比对」与「检测口径」侧栏，窄屏自动折叠为单栏 / 双栏。
+- **未签名商店安装包不再构建或发布**：未配置 `WINDOWS_CERTIFICATE` 时，发布流水线跳过 `build-store.ps1` 并清理 `release/*-store-setup.exe`，资产校验强制确认不存在未签名商店包；仅当签名证书已配置并完成签名后才构建、校验并随 Release 发布。
 - **发布后自动同步官网**：`.github/workflows/release.yml` 新增 `notify-website` 作业，GitHub Release 发布后通过 `repository_dispatch`（事件类型 `vaultine-release`，携带本次 tag）通知 `Vaultine-Website` 仓库的 `Sync Vaultine release` 工作流立即同步下载页并触发 GitHub Pages 重新部署；需要 Vaultine 仓库 Actions secret `WEBSITE_DISPATCH_TOKEN`（对 `Vaultine-Website` 有 `Contents: write` 权限的令牌），未配置时该作业只给出警告、不影响 GitHub Release 与 GitCode 同步。
+
+### 验证
+
+- 本地 `npm run build`（`tsc --noEmit && vite build`）通过；`dev` 推送后由 GitHub Actions `CI` 跑全量测试，通过后 `Release` 流水线自动合并 `main`、在干净环境复跑全量 `preflight.ps1`、NSIS 构建、资产校验并发布。
 
 ## v0.8.0 · 中/英双语界面与国际化文档 · 2027-01-01
 
@@ -26,7 +40,6 @@
 - **后端错误消息英文化**：新增 `src/i18n/errors.ts`，在 `src/api.ts` 的 API 边界把 Rust 返回的错误、同步状态 / 结果说明、安全体检原因、热键与 Windows Hello 提示按「静态精确 + 动态正则」规则翻译为英文（未命中规则原样返回）；插件侧新增 `extension/i18n.js` 的 `translateBackend()` 翻译桥接返回的错误。
 - **英文技术文档**：新增 `docs/en/ARCHITECTURE.md`、`VAULT_FORMAT.md`、`DEVELOPMENT.md`、`SECURITY_AUDIT.md`，覆盖架构、文件格式、开发构建与安全审计；中英文 README 文档表同步互链。
 - **设置改为侧边栏页面**：原「安全设置」弹窗重构为侧边栏菜单的「设置」页面（`SettingsView`），顶栏齿轮按钮改为跳转该页；更换主密码 / 回滚历史版本不再关闭页面，主密码表单在成功后自动清空。
-- **Microsoft Store 出包**：新增 `src-tauri/tauri.microsoftstore.conf.json`（离线 WebView2 + 静默安装）、`scripts/build-store.ps1` 与 `scripts/sign-windows.ps1`；发布流水线在配置了 `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD` 秘密时构建并签名 `Vaultine-Desktop-<ver>-win-x64-store-setup.exe`，随 Release 资产发布，供 Microsoft Store EXE/MSI 提交；未配置证书时跳过构建并清除未签名商店包，不随 Release 发布。
 
 ### 变更
 
