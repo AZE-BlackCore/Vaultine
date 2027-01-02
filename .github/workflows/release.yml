@@ -172,6 +172,35 @@ jobs:
           Get-Content -LiteralPath release\SHA256SUMS.txt |
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
+      - name: Prepare Windows code signing certificate
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
+            Write-Host '::warning title=Unsigned Microsoft Store installer::WINDOWS_CERTIFICATE secret is not configured; the Microsoft Store installer will be unsigned and cannot pass Store certification'
+            exit 0
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'vaultine-sign.pfx'
+          $bytes = [Convert]::FromBase64String(($env:WINDOWS_CERTIFICATE -replace '\s', ''))
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          "VAULTINE_SIGN_PFX=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host '代码签名证书已写入 runner 临时目录。'
+
+      - name: Build Microsoft Store installer (offline WebView2)
+        shell: pwsh
+        env:
+          VAULTINE_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          pwsh -NoProfile -File scripts/build-store.ps1
+
+      - name: Remove code signing certificate
+        if: always()
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'vaultine-sign.pfx'
+          if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+
       - name: Read version and verify assets
         id: version
         shell: pwsh
@@ -185,6 +214,7 @@ jobs:
 
           $required = @(
             "Vaultine-Desktop-$ver-win-x64-setup.exe",
+            "Vaultine-Desktop-$ver-win-x64-store-setup.exe",
             "Vaultine-Desktop-$ver-win-x64-portable.zip",
             "Vaultine-Extension-$ver.zip",
             "Vaultine-Extension-$ver-unpacked.zip",
@@ -219,7 +249,7 @@ jobs:
     # 显式用 always() + 结果判断：默认的 success() 在被跳过的兄弟作业存在时会误判为 false。
     if: always() && needs.build-package.result == 'success'
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
@@ -346,7 +376,7 @@ jobs:
     needs: [publish-github, build-package]
     if: always() && needs.publish-github.result == 'success'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
