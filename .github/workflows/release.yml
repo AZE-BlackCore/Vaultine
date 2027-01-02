@@ -173,26 +173,39 @@ jobs:
             Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
       - name: Prepare Windows code signing certificate
+        id: certificate
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE)) {
-            Write-Host '::warning title=Unsigned Microsoft Store installer::WINDOWS_CERTIFICATE secret is not configured; the Microsoft Store installer will be unsigned and cannot pass Store certification'
+            Write-Host '::warning title=Unsigned Microsoft Store installer skipped::WINDOWS_CERTIFICATE secret is not configured; the offline Microsoft Store installer will NOT be built or published'
+            "signed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             exit 0
           }
           $pfx = Join-Path $env:RUNNER_TEMP 'vaultine-sign.pfx'
           $bytes = [Convert]::FromBase64String(($env:WINDOWS_CERTIFICATE -replace '\s', ''))
           [IO.File]::WriteAllBytes($pfx, $bytes)
           "VAULTINE_SIGN_PFX=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "signed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host '代码签名证书已写入 runner 临时目录。'
 
       - name: Build Microsoft Store installer (offline WebView2)
+        if: steps.certificate.outputs.signed == 'true'
         shell: pwsh
         env:
           VAULTINE_SIGN_PFX_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           pwsh -NoProfile -File scripts/build-store.ps1
+
+      - name: Exclude unsigned Microsoft Store installer
+        if: steps.certificate.outputs.signed != 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem -Path release -Filter '*-store-setup.exe' -File -ErrorAction SilentlyContinue | ForEach-Object {
+            Remove-Item -LiteralPath $_.FullName -Force
+            Write-Host "未配置代码签名证书：移除未签名商店安装包 $($_.Name)"
+          }
 
       - name: Remove code signing certificate
         if: always()
@@ -212,15 +225,25 @@ jobs:
           "tag=v$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "版本：$ver"
 
+          $signed = '${{ steps.certificate.outputs.signed }}' -eq 'true'
           $required = @(
             "Vaultine-Desktop-$ver-win-x64-setup.exe",
-            "Vaultine-Desktop-$ver-win-x64-store-setup.exe",
             "Vaultine-Desktop-$ver-win-x64-portable.zip",
             "Vaultine-Extension-$ver.zip",
             "Vaultine-Extension-$ver-unpacked.zip",
             "Vaultine-Extension-Firefox-$ver.zip",
             'SHA256SUMS.txt'
           )
+          if ($signed) {
+            $required += "Vaultine-Desktop-$ver-win-x64-store-setup.exe"
+            Write-Host '代码签名证书已配置：将校验并发布商店安装包。'
+          } else {
+            $unsignedStore = @(Get-ChildItem -Path release -Filter '*-store-setup.exe' -File -ErrorAction SilentlyContinue)
+            if ($unsignedStore.Count -gt 0) {
+              throw "未配置代码签名证书，但 release 中仍存在商店安装包：$($unsignedStore.Name -join ', ')"
+            }
+            Write-Host '未配置代码签名证书：已跳过商店安装包，未签名商店安装包不会发布。'
+          }
           $missing = @()
           foreach ($name in $required) {
             $p = Join-Path 'release' $name
