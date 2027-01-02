@@ -47,7 +47,7 @@ The browser extension needs no build: `extension/` itself is the loadable unit. 
 | React frontend (lock / list / detail / edit / health / sync / generator / settings / import-export / i18n zh+en) | Implemented, desktop and narrow layouts |
 | Browser extension `extension/` (Chromium MV3 + Firefox shared code, localized via `_locales` and `i18n.js`) | Implemented; packaged as store zip, unpacked zip and Firefox zip |
 | Build (debug + release) and Rust unit tests (160 total in 0.8.0) | Green — see [`docs/03-构建与验证记录.md`](../03-构建与验证记录.md) |
-| Release gate `scripts/preflight.ps1` | Runs seven checks in one command |
+| Release gate `scripts/preflight.ps1` | Runs eight checks in one command |
 | S3 / object storage, KeePass `.kdbx` import | Not implemented (out of current scope) |
 
 ## 4. Repository Layout
@@ -94,6 +94,8 @@ Selected scripts under `scripts/`:
 |---|---|
 | `preflight.ps1` | Pre-release gate (versions, build, unit tests, zero warnings, dependency audit, signing check) |
 | `pack.ps1` | Produces release assets by `-Target Desktop\|Extension\|All` and rewrites `SHA256SUMS.txt` |
+| `build-store.ps1` | Builds the Microsoft Store installer with offline WebView2 (optional code signing) |
+| `sign-windows.ps1` | signtool wrapper used by Tauri `signCommand`, reads `VAULTINE_SIGN_PFX` |
 | `install-native-host.ps1` / `uninstall-native-host.ps1` | Register / unregister the Native Messaging host from the command line |
 | `bridge-selftest.mjs` | Simulate a browser talking directly to the bridge to verify the protocol |
 | `fake-webdav.mjs` / `sync-e2e.mjs` | Local fake WebDAV + end-to-end sync checks |
@@ -148,7 +150,7 @@ pwsh -File scripts\preflight.ps1 -Pack          # gate + desktop packaging
 
 `pack.ps1` names assets by version, moves packages of other versions into `release\history\`, and recomputes `release\SHA256SUMS.txt`. Before packaging the extension it verifies `manifest_version=3`, that every file referenced by the manifest exists, the store whitelist matches (including `i18n.js` and `_locales/**/messages.json`), resolves `__MSG_*__` placeholders against the default locale before checking name/description lengths, and that the Firefox manifest version and locale keys are consistent.
 
-`preflight.ps1` runs seven checks: (1) version consistency across `package.json` / `tauri.conf.json` / `Cargo.toml` / both extension manifests; (2) `tsc --noEmit` + `vite build`; (3) full unit tests under `build-test`; (4) release compile under `build` with zero warnings; (5) `cargo audit` + `npm audit`; (6) signing check; (7) optional packaging. Pass `-SkipAudit` to skip the dependency audit locally.
+`preflight.ps1` runs eight checks: (1) version consistency across `package.json` / `tauri.conf.json` / `Cargo.toml` / both extension manifests; (2) `tsc --noEmit` + `vite build`; (3) full unit tests under `build-test`; (4) release compile under `build` with zero warnings; (5) `cargo audit` + `npm audit`; (6) signing check; (7) optional packaging; (8) Microsoft Store config check (offline WebView2 + `build-store.ps1`). Pass `-SkipAudit` to skip the dependency audit locally.
 
 Ordering matters: step (4) rebuilds `build\target\release\vaultine.exe`, so the correct order is **gate → rebuild bundle (`tauri build`) → `pack.ps1` → silent install test**. Packaging before the gate would ship assets older than the built exe.
 
@@ -203,7 +205,7 @@ Triggers: `workflow_run` (CI completed), `push` to `main`, `workflow_dispatch`; 
 | Job | When | What |
 |---|---|---|
 | `merge-dev-into-main` | CI triggered by a dev push succeeded | `git merge --no-ff <dev commit>` and push `main`; skipped if already on main |
-| `build-package` | Merge succeeded, or push to main / manual dispatch | Re-run full tests → `npx tauri build --bundles nsis` → `pack.ps1 -Target All` → verify 6 assets → upload artifact |
+| `build-package` | Merge succeeded, or push to main / manual dispatch | Re-run full tests → `npx tauri build --bundles nsis` → `pack.ps1 -Target All` → build the signed offline-WebView2 Store installer with `build-store.ps1` only when a signing certificate is configured (otherwise skipped and never published unsigned) → verify 6 assets (7 when signed) → upload artifact |
 | `publish-github` | `build-package` succeeded | Create tag (reuse if present) → `gh release create` (overwrite assets if release exists) |
 | `sync-gitcode` | `publish-github` succeeded | Push main + tag to GitCode → create/update Release → upload assets |
 
@@ -224,7 +226,16 @@ Notes:
 
 The token comes only from the repository secret `ATOMGIT_TOKEN` (Settings → Secrets and variables → Actions) and is injected temporarily via `git -c url.https://oauth2:<token>@gitcode.com/.insteadOf=https://gitcode.com/`, never written to `.git/config`, disk or logs. If the secret is missing, `sync-gitcode` fails clearly in the job summary and exits 1; the GitHub release is unaffected.
 
-### 8.4 Where to Look on Failure
+### 8.4 Microsoft Store installer
+
+`scripts/build-store.ps1` merges `src-tauri/tauri.microsoftstore.conf.json` (`webviewInstallMode: offlineInstaller`) on top of the
+normal config and produces `release\Vaultine-Desktop-<ver>-win-x64-store-setup.exe` for Microsoft Store EXE/MSI submission.
+Code signing uses optional repository secrets `WINDOWS_CERTIFICATE` (Base64 PFX) and `WINDOWS_CERTIFICATE_PASSWORD`. Without
+them the release workflow skips building the Store installer entirely and never uploads or publishes an unsigned Store package;
+local unsigned builds remain possible for install/uninstall testing only. See [`docs/06-Microsoft Store上架.md`](../06-Microsoft%20Store上架.md)
+for Partner Center steps, installer parameters and local commands.
+
+### 8.5 Where to Look on Failure
 
 1. Job summary: preflight failures, asset SHA-256 values, GitCode sync results;
 2. Workflow annotations: `::error title=Preflight failure::` shows the tail of the failure;

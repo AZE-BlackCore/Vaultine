@@ -13,6 +13,7 @@
       5. 依赖漏洞扫描：cargo audit + npm audit（官方源）
       6. exe 签名状态（未签名只告警，不失败）
       7. 可选：打包便携版并生成 SHA-256
+      8. Microsoft Store 配置（离线 WebView2 + 构建脚本存在）
 
 .PARAMETER SkipTests
     跳过 Rust 单测（仅调试脚本时用）。
@@ -77,7 +78,7 @@ function Warn($msg, $detail) {
 function Section($title) { Write-Host "`n== $title" -ForegroundColor Cyan }
 
 # ---------------------------------------------------------------- 1. 版本号
-Section '1/7 版本号一致性'
+Section '1/8 版本号一致性'
 $pkgVer = (Get-Content -LiteralPath "$root\package.json" -Raw | ConvertFrom-Json).version
 $tauriCfg = Get-Content -LiteralPath "$root\src-tauri\tauri.conf.json" -Raw | ConvertFrom-Json
 $tauriVer = $tauriCfg.version
@@ -114,7 +115,7 @@ if ($ffVer -eq $pkgVer) {
 }
 
 # ---------------------------------------------------------------- 2. 前端
-Section '2/7 前端类型检查与构建'
+Section '2/8 前端类型检查与构建'
 Push-Location -LiteralPath $root
 try {
     & $node '.\node_modules\typescript\bin\tsc' --noEmit
@@ -127,7 +128,7 @@ try {
 finally { Pop-Location }
 
 # ---------------------------------------------------------------- 3. Rust 测试
-Section '3/7 Rust 单元测试（build-test）'
+Section '3/8 Rust 单元测试（build-test）'
 if ($SkipTests) {
     Warn '已按参数跳过'
 } else {
@@ -149,7 +150,7 @@ if ($SkipTests) {
 }
 
 # ---------------------------------------------------------------- 4. release 编译
-Section '4/7 release 编译（零告警）'
+Section '4/8 release 编译（零告警）'
 $env:CARGO_TARGET_DIR = "$root\build\target"
 Push-Location -LiteralPath "$root\src-tauri"
 try {
@@ -171,7 +172,7 @@ if (Test-Path -LiteralPath $exePath) {
 }
 
 # ---------------------------------------------------------------- 5. 依赖扫描
-Section '5/7 依赖漏洞扫描'
+Section '5/8 依赖漏洞扫描'
 if ($SkipAudit) {
     Warn '已按参数跳过（正式发版不要跳）'
 } else {
@@ -257,7 +258,7 @@ if ($SkipAudit) {
 }
 
 # ---------------------------------------------------------------- 6. 签名
-Section '6/7 代码签名'
+Section '6/8 代码签名'
 if (Test-Path -LiteralPath $exePath) {
     $sig = Get-AuthenticodeSignature -LiteralPath $exePath
     if ($sig.Status -eq 'Valid') {
@@ -269,7 +270,7 @@ if (Test-Path -LiteralPath $exePath) {
 }
 
 # ---------------------------------------------------------------- 7. 打包
-Section '7/7 打包'
+Section '7/8 打包'
 if (-not $Pack) {
     Write-Host '  未指定 -Pack，跳过（需要打包时加 -Pack）' -ForegroundColor DarkGray
 } else {
@@ -278,6 +279,31 @@ if (-not $Pack) {
     & (Join-Path $PSScriptRoot 'pack.ps1') -Target Desktop
     if ($LASTEXITCODE -ne 0) { Bad 'pack.ps1 打包失败' }
     Write-Host "  插件端单独打包：pwsh -File scripts\pack.ps1 -Target Extension" -ForegroundColor DarkGray
+}
+
+# ---------------------------------------------------------------- 8. 商店配置
+Section '8/8 Microsoft Store 配置'
+$storeCfgPath = "$root\src-tauri\tauri.microsoftstore.conf.json"
+$storeBuildScript = "$root\scripts\build-store.ps1"
+if (-not (Test-Path -LiteralPath $storeCfgPath)) {
+    Bad '缺少 src-tauri/tauri.microsoftstore.conf.json' 'Microsoft Store 的 EXE/MSI 安装包必须离线安装 WebView2'
+} else {
+    try {
+        $storeCfg = Get-Content -LiteralPath $storeCfgPath -Raw | ConvertFrom-Json
+        $storeMode = $storeCfg.bundle.windows.webviewInstallMode
+        if ($storeMode -and $storeMode.type -eq 'offlineInstaller' -and $storeMode.silent -eq $true) {
+            Ok 'webviewInstallMode = offlineInstaller（silent）'
+        } else {
+            Bad 'Microsoft Store 配置的 webviewInstallMode 不是 offlineInstaller / silent=true'
+        }
+    } catch {
+        Bad 'Microsoft Store 配置不是合法 JSON' $_.Exception.Message
+    }
+    if (Test-Path -LiteralPath $storeBuildScript) {
+        Ok '存在 scripts/build-store.ps1'
+    } else {
+        Bad '缺少 scripts/build-store.ps1'
+    }
 }
 
 # ---------------------------------------------------------------- 汇总
